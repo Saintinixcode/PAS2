@@ -9,9 +9,9 @@ export const AMMO_CAP = 240;     // reserve ammo cap
 // Spawn / difficulty tuning in one place (Step 9 will rebalance these).
 export const TUNING = {
   hpScalePerDay: 0.18, dmgScalePerDay: 0.06,
-  ambientDay: 0.03, ambientCapDay: 4,                 // spawns/sec and live cap in daylight
-  ambientNightBase: 0.15, ambientNightPerDay: 0.05,   // spawns/sec = base + perDay * day, times nest intensity
-  ambientCapNight: 14, ambientCapPerDay: 2.5, ambientCapMax: 40,
+  ambientDay: 0.045, ambientCapDay: 6,                 // spawns/sec and live cap in daylight
+  ambientNightBase: 0.2, ambientNightPerDay: 0.065,   // spawns/sec = base + perDay * day, times nest intensity
+  ambientCapNight: 18, ambientCapPerDay: 3, ambientCapMax: 50,
   nestCapBase: 3, nestCapMax: 8,                      // live zombies per nest = base + floor(day / 2), capped
   nestIntervalBase: 6, nestIntervalPerDay: 0.25, nestIntervalMin: 2.5, nestNightSpeedup: 1.5,
   tierHp: 0.15, dropLifetime: 120,

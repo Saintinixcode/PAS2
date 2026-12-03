@@ -279,7 +279,7 @@ const step = (g, secs, dt = 0.02) => { for (let t = 0; t < secs; t += dt) g.upda
   }
   const capNight = Math.min(TUNING.ambientCapMax, TUNING.ambientCapNight + 10 * TUNING.ambientCapPerDay);
   assert.ok(maxAmb <= capNight, `ambient cap respected (${maxAmb} <= ${capNight})`); console.log('      peak ambient', maxAmb); assert.ok(maxAmb >= 6, 'but night does spawn a crowd');
-  assert.ok(MAX_ENEMIES <= 60 && capNight <= 40);
+  assert.ok(MAX_ENEMIES <= 60 && capNight <= 50);
   console.log(`      day-10 night: peak ${maxAll} zombies (old cap was 220)`);
   ok('zombie caps and incremental counters');
 }
