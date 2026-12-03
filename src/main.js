@@ -110,7 +110,7 @@ function hud() {
   // weapon panel
   setText('wname', w.name);
   if (w.kind === 'ranged') {
-    setText('wtxt', p.reload > 0 ? 'reloading…' : `${p.mag} / ${p.ammo}`);
+    setText('wtxt', p.reload > 0 ? 'reloading…' : `${p.mag} / ${game.ammoCount()}`);
     setWidth('wbar', p.reload > 0 ? 100 * (1 - p.reload / w.reload) : 100 * p.mag / w.mag);
     setClass($('wbar').parentElement, 'wb', 'empty', p.mag === 0 && p.reload <= 0);
   } else { setText('wtxt', 'melee'); setWidth('wbar', 100); setClass($('wbar').parentElement, 'wb', 'empty', false); }
@@ -262,4 +262,4 @@ try {
 }
 
 // handy for debugging in the console
-window.__pas = { get game() { return game; }, UPGRADES, DAY_LEN, NIGHT_START };
+Object.defineProperty(window.__pas, "game", { get: () => game }); Object.assign(window.__pas, { UPGRADES, DAY_LEN, NIGHT_START });

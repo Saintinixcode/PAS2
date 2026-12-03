@@ -1,6 +1,7 @@
 import { TS, BLOCKS_SHOT } from '../tiles.js';
 import { dist2, BASE_RATE } from './constants.js';
 import { hurt } from './enemies.js';
+import { invTake } from './equipment.js';
 
 // ---------- bullet pool ----------
 // Bullets are recycled objects. The per-bullet `hit` array is a small fixed list (replaces a Set per bullet)
@@ -25,15 +26,15 @@ export const magSize = (game) => Math.round(game.wdef.mag * game.s.magMul);
 
 export function reload(game) {
   const p = game.p, w = game.wdef;
-  if (w.kind !== 'ranged' || p.reload > 0 || p.mag >= magSize(game) || p.ammo <= 0) return false;
+  if (w.kind !== 'ranged' || p.reload > 0 || p.mag >= magSize(game) || game.ammoCount() <= 0) return false;
   p.reload = w.reload / game.s.reloadMul;
   return true;
 }
 
 function finishReload(game) {
   const p = game.p, w = game.wdef;
-  const take = Math.min(magSize(game) - p.mag, p.ammo);
-  p.mag += take; p.ammo -= take;
+  const take = Math.min(magSize(game) - p.mag, game.ammoCount());
+  if (take > 0 && invTake(p.inv, w.ammo, take)) p.mag += take;
 }
 
 export function updateWeapon(game, dt) {
@@ -47,7 +48,7 @@ export function updateWeapon(game, dt) {
   if (w.kind === 'melee') { swing(game, w, ratio); return; }
   if (p.reload > 0) return;
   if (p.mag <= 0) {
-    if (p.ammo > 0) game.reload();
+    if (game.ammoCount() > 0) game.reload();
     else if (p.clickCd <= 0) { p.clickCd = 1.5; game.say('Out of ammo. Press 2 for the bat. V turns 5 scrap into 5 rounds.', 'warn'); }
     return;
   }
@@ -58,7 +59,7 @@ export function updateWeapon(game, dt) {
     const c = Math.cos(a), sn = Math.sin(a);
     game.addBullet(p.x + c * 14, p.y + sn * 14, c * w.speed, sn * w.speed, dmg, life, s.pierce, true, false);
   }
-  if (p.mag <= 0 && p.ammo > 0) game.reload(); // auto-reload when the magazine empties
+  if (p.mag <= 0 && game.ammoCount() > 0) game.reload(); // auto-reload when the magazine empties
 }
 
 function swing(game, w, ratio) {

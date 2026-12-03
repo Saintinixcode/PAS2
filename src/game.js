@@ -15,6 +15,8 @@ import * as build from './sim/build.js';
 import * as player from './sim/player.js';
 import * as loot from './sim/loot.js';
 import * as use from './sim/use.js';
+import * as equipment from './sim/equipment.js';
+import { makeEntry } from './sim/inventory.js';
 
 export { DAY_LEN, NIGHT_START } from './sim/constants.js';
 export { UPGRADES } from './sim/upgrades.js';
@@ -43,14 +45,15 @@ export class Game {
     this.p = {
       x: (world.home.x + 0.5) * TS, y: (world.home.y + 2.5) * TS, hp: 100, xp: 0, level: 1,
       res: { wood: 0, stone: 0, scrap: 0 }, up: {}, fireCd: 0, facing: 0, pending: 0,
-      ammo: 48, mag: 12, reload: 0, weapon: 0, clickCd: 0, flash: 0,
-      bag: [], pts: {}, buffs: [], cd: {}, perm: {}, lore: [], gear: [], // inventory-lite, attribute points, timed buffs, cooldowns, permanent boosts, read lore, equipped gear (Step 4)
+      mag: 12, reload: 0, weapon: 0, clickCd: 0, flash: 0,
+      inv: saved ? equipment.newInventory() : equipment.starterInventory(), // pockets + equipped items and containers
+      pts: {}, buffs: [], cd: {}, perm: {}, lore: [], gear: [], // attribute points, timed buffs, cooldowns, permanent boosts, read lore, gear (derived)
     };
     const T = getTables();
     this.enemyLoot = T.enemies.names.map((n) => T.loot.tables[n]); this.crateLoot = T.loot.tables.crate; this.nestLoot = T.loot.tables.nest;
     if (saved) this.loadSaved(saved);
     world.preload(this.p.x, this.p.y);         // load the chunks around the player before the first frame
-    this.wdef = null; const wi = this.p.weapon | 0; this.p.weapon = -1; this.setWeapon(wi);
+    this.wdef = null; this.wentry = null; this.p.weapon = this.p.weapon ? 1 : 0; player.refreshWeapon(this);
     this.input.ax = this.p.x + 100; this.input.ay = this.p.y;
     this.recalc();
     if (this.wdef.kind === 'ranged') this.p.mag = Math.min(this.p.mag, combat.magSize(this));
@@ -66,14 +69,28 @@ export class Game {
 
   toSave(name) {
     const p = this.p;
-    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, ammo: p.ammo, mag: p.mag, weapon: p.weapon, bag: p.bag, pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore, gear: p.gear }, this.time, this.stats, name);
+    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, mag: p.mag, weapon: p.weapon, inv: equipment.serializeInv(p.inv), pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore }, this.time, this.stats, name);
   }
 
   loadSaved(d) {
-    Object.assign(this.p, d.player);
+    const { inv, bag, gear, ammo, ...rest } = d.player;
+    Object.assign(this.p, rest);
+    this.p.inv = this.migrateInv(inv, bag, gear, ammo);
     this.build = d.player.build || 0;
     if (this.build) this.lastBuild = this.build;
     this.time = { ...d.time }; this.stats = { ...this.stats, ...d.stats };
+  }
+
+  // Saves before Step 4 had a flat bag, a gear list and an ammo counter: put them into real grids.
+  migrateInv(inv, bag, gear, ammo) {
+    if (inv) return equipment.deserializeInv(inv);
+    const T = getTables().items, out = equipment.starterInventory();
+    for (const s of ['weapon1', 'weapon2']) out.equip[s] = out.equip[s]; // starting weapons stay
+    out.pockets = equipment.newInventory().pockets;                     // ammo is re-added from the old counter below
+    equipment.invAdd(out, T.index.scrap_rounds, ammo === undefined ? 48 : ammo);
+    for (const s of bag || []) equipment.invAdd(out, s.it, s.n, s.aff);
+    for (const g of gear || []) { const e = makeEntry(g.it, 1, g.aff); if (!equipment.equip(out, e)) equipment.invAdd(out, g.it, 1, g.aff); }
+    return out;
   }
 
   // `loaded` = { data, chunks } as returned by store.loadGame
@@ -181,6 +198,9 @@ export class Game {
   tickUse(...a) { return use.tickUse(this, ...a); }
   give(id, n = 1, aff) { return use.bagAdd(this, getTables().items.index[id], n, aff); }
   setWeapon(...a) { return player.setWeapon(this, ...a); }
+  ammoCount() { return player.ammoCount(this); }
+  equipEntry(entry, slot) { const r = equipment.equip(this.p.inv, entry, slot); if (r) { player.refreshWeapon(this); this.recalc(); } return r; }
+  unequipSlot(slot) { const r = equipment.unequip(this.p.inv, slot); if (r) { player.refreshWeapon(this); this.recalc(); } return r; }
   hurtPlayer(...a) { return player.hurtPlayer(this, ...a); }
   convertScrap(...a) { return player.convertScrap(this, ...a); }
   die(...a) { return player.die(this, ...a); }

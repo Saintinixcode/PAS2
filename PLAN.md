@@ -2,7 +2,7 @@
 
 Status key: [ ] todo · [~] in progress · [x] done. Update this file at the end of every step.
 
-**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-3 are done; next up is Step 4.
+**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-4 are done; next up is Step 5.
 
 ## Goals (from the brief)
 1. Much bigger map, **chunk-based**, only the area around the player is loaded or simulated.
@@ -98,11 +98,12 @@ Each step: small scope, ends with `npm test` green, an updated zip (or a commit 
 - Temporary debug list UI only (no grid yet).
 - **Done notes:** 131 items; press I for the temporary backpack/recipes/stats panel; `window.__pas.give('id', n)` in the console adds items. Not yet done, carried forward: legendary passive procs (ids exist, effects don't), `weapons.json` still drives the live weapons (fold into items in Step 4), the bag is a flat stack list until the grid, and scrap_rounds still maps to the ammo counter.
 
-### Step 4: Inventory grid model (logic only)  [ ]
+### Step 4: Inventory grid model (logic only)  [x]
 - `inventory.js`: grids with items of w x h, rotation, place/move/stack/split, find-first-fit, containers within containers (backpack, vest).
 - `equipment.js`: slots: head, body, weapon 1, weapon 2, vest, backpack, belt/quick slots.
 - Ammo and magazines become real items; Step 1's counter is migrated.
 - Tests: collision, rotation fit, stacking, equip/unequip effects, save/load of grids.
+- **Done notes:** `src/sim/inventory.js` (grids, stacks, split/merge, rotate, nested containers, serialize) and `src/sim/equipment.js` (pockets 6x4 plus belt/vest/backpack grids, 11 slots, equip/unequip/swap). Weapons now come from the equipped items (`weapons.json` is gone; empty hands = fists). Ammo is real stacks (no 240 cap; the pack is the limit). Full pack: pickups stay on the ground, `give`/craft spill at your feet. Pre-Step-4 saves migrate bag/gear/ammo into the grid. **Deferred:** magazines as separate items (loaded rounds are still `p.mag`, shared between guns), belt quick-slots/hotbar (Step 5 HUD), other ammo types in play (only scrap rounds are fired so far), legendary procs.
 
 ### Step 5: Inventory popup  [ ]
 - Side panel, under half the screen, opens on **Tab/I**; game pauses while any menu is open.

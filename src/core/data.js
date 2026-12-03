@@ -20,15 +20,6 @@ const FILES = {
     for (const id of ['walker', 'runner', 'brute']) if (!d[id]) throw new Error(`enemies.json: missing required enemy "${id}"`);
     if (d.walker.minDay !== 1) throw new Error('enemies.json: walker.minDay must be 1 so day 1 always has a spawn');
   },
-  weapons: (d) => {
-    for (const [id, w] of Object.entries(d)) {
-      if (w.kind !== 'ranged' && w.kind !== 'melee') throw new Error(`weapons.json: "${id}.kind" must be ranged or melee`);
-      for (const k of ['damage', 'rate']) num('weapons.json', id, w, k);
-      if (w.kind === 'ranged') for (const k of ['mag', 'reload', 'range', 'speed', 'spread']) num('weapons.json', id, w, k);
-      else for (const k of ['range', 'arc', 'knockback']) num('weapons.json', id, w, k);
-    }
-    if (!d.pistol || !d.bat) throw new Error('weapons.json: "pistol" and "bat" are required (starting loadout)');
-  },
   // items, stats, loot, recipes, affixes: checked against each other in loadData() once all are read
   items: validateItems,
   stats: validateStats,
@@ -89,9 +80,10 @@ export async function loadData() {
   const items = compileItems(out.items, out.stats);
   validateLoot(out.loot, items); validateRecipes(out.recipes, items); validateAffixes(out.affixes, items);
   for (const e of Object.keys(out.enemies)) if (!out.loot.tables[e]) throw new Error(`loot.json: no table for enemy "${e}"`);
+  for (const id of ['makeshift_pistol', 'baseball_bat', 'scrap_rounds']) if (items.index[id] === undefined) throw new Error(`items.json: starting item "${id}" is required`);
   for (const t of ['crate', 'nest']) if (!out.loot.tables[t]) throw new Error(`loot.json: missing "${t}" table`);
   out.tables = {
-    enemies: compileEnemies(out.enemies), weaponNames: Object.keys(out.weapons),
+    enemies: compileEnemies(out.enemies),
     items, loot: compileLoot(out.loot, items), recipes: compileRecipes(out.recipes, items), affixes: compileAffixes(out.affixes, items), stats: out.stats,
   };
   DATA = out;

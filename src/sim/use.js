@@ -2,37 +2,36 @@
 // Step 4 replaces the bag with real grids; the rules below (use effects, recipes, caps) stay.
 import { getTables } from '../core/data.js';
 import { FLAG_USABLE, FLAG_RESOURCE } from '../core/items.js';
-import { AMMO_CAP } from './constants.js';
 import { itemName } from './loot.js';
 
-export function bagCount(game, it) { let n = 0; for (const s of game.p.bag) if (s.it === it) n += s.n; return n; }
-
+import { invAdd, invCount, invTake, invCanFit } from './equipment.js';
+export const bagCount = (game, it) => invCount(game.p.inv, it);
+export const bagTake = (game, it, n) => invTake(game.p.inv, it, n);
+// Add to the inventory; anything that does not fit lands on the ground at the player's feet.
 export function bagAdd(game, it, n, aff) {
-  const T = getTables().items, bag = game.p.bag, cap = T.stack[it];
-  if (aff || cap === 1) { for (let i = 0; i < n; i++) bag.push({ it, n: 1, aff }); return; }
-  for (const s of bag) { if (s.it === it && !s.aff && s.n < cap) { const t = Math.min(n, cap - s.n); s.n += t; n -= t; if (!n) return; } }
-  while (n > 0) { const t = Math.min(n, cap); bag.push({ it, n: t }); n -= t; }
-}
-
-export function bagTake(game, it, n) {
-  if (bagCount(game, it) < n) return false;
-  const bag = game.p.bag;
-  for (let i = bag.length - 1; i >= 0 && n > 0; i--) {
-    if (bag[i].it !== it) continue;
-    const t = Math.min(n, bag[i].n); bag[i].n -= t; n -= t;
-    if (!bag[i].n) bag.splice(i, 1);
-  }
-  return true;
+  const left = invAdd(game.p.inv, it, n, aff);
+  if (left > 0) { game.drops.push({ x: game.p.x, y: game.p.y + 10, it, n: left, aff, life: 120 }); game.say('Your pack is full. The rest was dropped.', 'warn'); }
+  return left;
 }
 
 // Called when the player touches a ground drop.
+// Called when the player touches a ground drop. Returns true when the whole stack was taken.
 export function pickup(game, d) {
   const T = getTables().items, p = game.p, id = T.ids[d.it];
-  if (id === 'scrap_rounds') p.ammo = Math.min(AMMO_CAP, p.ammo + d.n); // pistol ammo still lives in the counter until Step 4
-  else if (T.flags[d.it] & FLAG_RESOURCE) p.res[id] += d.n;
-  else bagAdd(game, d.it, d.n, d.aff);
-  if (T.rarity[d.it] >= 2 && !(T.flags[d.it] & FLAG_RESOURCE)) game.say(`+${d.n > 1 ? d.n + ' ' : ''}${itemName(d.it, d.aff)}`, T.rarity[d.it] >= 3 ? 'good' : undefined);
+  if (T.flags[d.it] & FLAG_RESOURCE) p.res[id] += d.n;
+  else {
+    const got = d.n, left = invAdd(p.inv, d.it, d.n, d.aff);
+    if (left > 0) {
+      d.n = left;
+      if (got === left) { if ((game.fullT || 0) <= 0) { game.say('Your pack is full.', 'warn'); game.fullT = 3; } return false; }
+    }
+    const took = got - left;
+    if (T.rarity[d.it] >= 2) game.say(`+${took > 1 ? took + ' ' : ''}${itemName(d.it, d.aff)}`, T.rarity[d.it] >= 3 ? 'good' : undefined);
+    game.events.push({ type: 'pickup', it: d.it, n: took });
+    return left === 0;
+  }
   game.events.push({ type: 'pickup', it: d.it, n: d.n });
+  return true;
 }
 
 // Use one item from the bag. Returns a message string on success, or null (with game.say) on refusal.
@@ -76,6 +75,7 @@ export function craft(game, recipeId) {
 // Cooldowns, timed buffs and regeneration buffs.
 export function tickUse(game, dt) {
   const p = game.p; let changed = false;
+  if (game.fullT > 0) game.fullT -= dt;
   for (const k in p.cd) { if (p.cd[k] > 0) p.cd[k] = Math.max(0, p.cd[k] - dt); }
   for (let i = p.buffs.length - 1; i >= 0; i--) {
     const b = p.buffs[i]; b.t -= dt;

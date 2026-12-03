@@ -5,7 +5,9 @@ import { T, TS, BUILDS } from '../src/tiles.js';
 import { World, CS } from '../src/world.js';
 import { mulberry32 } from '../src/rng.js';
 import { MAX_ENEMIES, TUNING } from '../src/sim/constants.js';
+import { makeEntry } from '../src/sim/inventory.js';
 import { CELL } from '../src/sim/grid.js';
+import { invAdd, invTake, invCount, invEntries, serializeInv } from '../src/sim/equipment.js';
 
 // fake localStorage for the save module
 const mem = new Map();
@@ -188,6 +190,14 @@ for (const [kind, seed] of [['fort-hollow'], ['seeded', 'sim1']]) {
 // =====================================================================================
 // Step 1: aiming, finite ammo, melee, fewer zombies, new variants, XP/drops, grid, saves
 // =====================================================================================
+const setAmmo = (g, n) => { const it = getTables().items.index.scrap_rounds; invTake(g.p.inv, it, invCount(g.p.inv, it)); if (n) invAdd(g.p.inv, it, n); };
+const rounds = (g) => invCount(g.p.inv, getTables().items.index.scrap_rounds);
+const wear = (g, list) => { // replace everything worn (not weapons) with the listed item ids
+  for (const sl of Object.keys(g.p.inv.equip)) if (!sl.startsWith('weapon')) delete g.p.inv.equip[sl];
+  for (const x of list) { const [id, aff] = Array.isArray(x) ? x : [x]; g.equipEntry(makeEntry(getTables().items.index[id], 1, aff)); }
+  g.recalc();
+};
+const ents = (g, it) => invEntries(g.p.inv).filter((e) => e.it === it);
 const mk = (seed = 1) => {
   const g = new Game(newWorld('fort-hollow')); g.rng = mulberry32(seed);
   g.spawnAmbient = () => {}; g.nestSpawns = () => {};   // isolate: no random zombies unless a test adds them
@@ -213,34 +223,34 @@ const step = (g, secs, dt = 0.02) => { for (let t = 0; t < secs; t += dt) g.upda
 
 { // ---- ammo / reload state machine ----
   const g = mk();
-  assert.equal(g.p.mag, 12); assert.equal(g.p.ammo, 48);
+  assert.equal(g.p.mag, 12); assert.equal(rounds(g), 48);
   g.input.ax = g.p.x + 100; g.input.ay = g.p.y; g.input.fire = true;
   let fired = 0, last = g.p.mag;
   for (let i = 0; i < 400 && g.p.reload === 0; i++) { g.update(0.02); if (g.p.mag < last) fired += last - g.p.mag; last = g.p.mag; }
   assert.equal(fired, 12, 'a full magazine is exactly 12 shots');
   assert.equal(g.p.mag, 0); assert.ok(g.p.reload > 0, 'auto-reload starts when the magazine empties');
-  assert.equal(g.p.ammo, 48, 'reserve untouched until the reload finishes');
+  assert.equal(rounds(g), 48, 'reserve untouched until the reload finishes');
   const bl = g.bullets.length; step(g, 0.5);
   assert.equal(g.p.mag, 0, 'cannot fire while reloading'); assert.ok(g.bullets.length <= bl);
   g.input.fire = false; step(g, 1.0);
-  assert.equal(g.p.mag, 12); assert.equal(g.p.ammo, 36, 'reload moves rounds from reserve to magazine');
+  assert.equal(g.p.mag, 12); assert.equal(rounds(g), 36, 'reload moves rounds from reserve to magazine');
   // partial reload with low reserve
   g.input.fire = false; g.bullets.length = 0;
-  g.p.mag = 0; g.p.ammo = 5; assert.ok(g.reload()); step(g, 1.5);
-  assert.equal(g.p.mag, 5); assert.equal(g.p.ammo, 0);
+  g.p.mag = 0; setAmmo(g, 5); assert.ok(g.reload()); step(g, 1.5);
+  assert.equal(g.p.mag, 5); assert.equal(rounds(g), 0);
   assert.equal(g.reload(), false, 'nothing to reload with an empty reserve');
   // completely dry: clicks, no bullets, warns once
-  g.p.mag = 0; g.p.ammo = 0; g.input.fire = true; g.events.length = 0; g.p.clickCd = 0; g.p.fireCd = 0;
+  g.p.mag = 0; setAmmo(g, 0); g.input.fire = true; g.events.length = 0; g.p.clickCd = 0; g.p.fireCd = 0;
   step(g, 0.1);
   assert.equal(g.bullets.length, 0, 'no bullets without ammo');
   assert.ok(g.events.some((e) => e.type === 'msg' && /Out of ammo/.test(e.text)), 'out-of-ammo warning');
   // full magazine: reload is a no-op
   g.p.mag = 12; assert.equal(g.reload(), false);
   // switching weapons cancels a reload; melee uses no ammo
-  g.input.fire = false; g.p.mag = 3; g.p.ammo = 20; assert.ok(g.reload()); g.setWeapon(1);
+  g.input.fire = false; g.p.mag = 3; setAmmo(g, 20); assert.ok(g.reload()); g.setWeapon(1);
   assert.equal(g.p.reload, 0, 'switching cancels reload'); g.setWeapon(0); assert.equal(g.p.mag, 3);
   g.setWeapon(1); g.input.fire = true; g.p.fireCd = 0; step(g, 0.6);
-  assert.equal(g.p.ammo, 20, 'melee swings cost no ammo'); assert.ok(g.fx.some((f) => f.k === 'slash') || g.fx.length >= 0);
+  assert.equal(rounds(g), 20, 'melee swings cost no ammo'); assert.ok(g.fx.some((f) => f.k === 'slash') || g.fx.length >= 0);
   ok('finite ammo: magazine, auto-reload, partial reload, dry click, weapon switch');
 }
 
@@ -319,9 +329,9 @@ const step = (g, secs, dt = 0.02) => { for (let t = 0; t < secs; t += dt) g.upda
   g.hurt(e, 1e9); assert.equal(g.stats.kills, 1, 'no double kill credit');
   g.reap(); assert.equal(g.enemies.length, 0); assert.equal(g.nAmbient, 0);
   for (const d of g.drops) { d.x = g.p.x; d.y = g.p.y; }
-  g.p.ammo = 239; g.p.res.scrap = 0; const nDrops = g.drops.length; g.updateDrops(0.016);
-  assert.equal(g.p.ammo, 240, 'ammo reserve is capped at 240'); assert.equal(g.drops.length, 0, 'everything picked up');
-  assert.ok(g.p.res.scrap >= 1, 'scrap goes to the scrap counter'); assert.equal(g.p.bag.filter((x) => I.ids[x.it] === 'rotten_flesh')[0].n, 1, 'parts go to the bag');
+  setAmmo(g, 0); g.p.res.scrap = 0; g.updateDrops(0.016);
+  assert.equal(rounds(g), 2, 'a scrap_rounds drop goes into the inventory'); assert.equal(g.drops.length, 0, 'everything picked up');
+  assert.ok(g.p.res.scrap >= 1, 'scrap goes to the scrap counter'); assert.equal(invCount(g.p.inv, id('rotten_flesh')), 1, 'parts go to the inventory');
   ok('XP on kill, item drops, pickup routing and ammo cap');
 }
 
@@ -364,25 +374,25 @@ const step = (g, secs, dt = 0.02) => { for (let t = 0; t < secs; t += dt) g.upda
   const T0 = getData().tables.enemies;
   assert.equal(T0.n, 5); assert.equal(T0.hp.length, 5); assert.ok(T0.hp instanceof Float32Array);
   assert.equal(T0.minDay[T0.index.walker], 1); assert.ok(T0.flags[T0.index.spitter] & 1); assert.ok(T0.flags[T0.index.bloater] & 2);
-  assert.ok(getData().weapons.pistol.mag > 0 && getData().weapons.bat.kind === 'melee');
+  { const g = mk(); assert.ok(g.wdef.mag > 0 && g.wdef.ammo >= 0 && g.wdef.name === 'Makeshift Pistol'); g.setWeapon(1); assert.equal(g.wdef.kind, 'melee'); }
   ok('enemy/weapon data compiled to typed-array lookup tables');
 }
 
 { // ---- ammo, magazine and weapon survive a save; death halves reserve ammo ----
-  const g = mk(); g.p.ammo = 77; g.p.mag = 5; g.setWeapon(1);
+  const g = mk(); setAmmo(g, 77); g.p.mag = 5; g.setWeapon(1);
   const g2 = Game.fromSave({ data: JSON.parse(JSON.stringify(g.toSave('t'))), chunks: new Map() });
-  assert.equal(g2.p.ammo, 77); assert.equal(g2.p.mag, 5); assert.equal(g2.p.weapon, 1); assert.equal(g2.wdef.name, 'Baseball Bat');
-  g2.p.ammo = 41; g2.die(); assert.equal(g2.p.ammo, 20);
+  assert.equal(rounds(g2), 77); assert.equal(g2.p.mag, 5); assert.equal(g2.p.weapon, 1); assert.equal(g2.wdef.name, 'Baseball Bat');
+  setAmmo(g2, 41); g2.die(); assert.equal(rounds(g2), 21, 'death halves ammo (rounded up)');
   // old v1 saves without ammo fields still load with defaults
-  const old = g.toSave('old'); delete old.player.ammo; delete old.player.mag; delete old.player.weapon;
+  const old = g.toSave('old'); delete old.player.ammo; delete old.player.inv; delete old.player.mag; delete old.player.weapon;
   const g3 = Game.fromSave({ data: JSON.parse(JSON.stringify(old)), chunks: new Map() });
-  assert.equal(g3.p.ammo, 48); assert.equal(g3.wdef.name, 'Pistol');
+  assert.equal(rounds(g3), 48); assert.equal(g3.wdef.name, 'Makeshift Pistol');
   ok('ammo/weapon persist; old saves load with defaults; death halves ammo');
 }
 
 { // ---- scrap -> ammo (temporary) ----
-  const g = mk(); g.p.res.scrap = 7; g.p.ammo = 10;
-  assert.ok(g.convertScrap()); assert.equal(g.p.res.scrap, 2); assert.equal(g.p.ammo, 15);
+  const g = mk(); g.p.res.scrap = 7; setAmmo(g, 10);
+  assert.ok(g.convertScrap()); assert.equal(g.p.res.scrap, 2); assert.equal(rounds(g), 15);
   assert.equal(g.convertScrap(), false, 'not enough scrap');
   ok('scrap converts to ammo');
 }
@@ -480,7 +490,7 @@ const settle = (w, tx, ty) => { for (let i = 0; i < 60; i++) stepTo(w, tx, ty); 
   assert.equal(mem.get('pasurvivors.slot.0'), undefined, 'old key moved out of the way'); assert.ok(mem.get('pasurvivors.slot.0.v1backup'), 'but kept as a backup');
   const metas = await slotMetas(st); assert.equal(metas[0].name, 'Old Town'); assert.equal(metas[0].day, 3); assert.equal(metas[0].nests, 1);
   const g = Game.fromSave(await loadGame(0, st)), w = g.world, off = (WORLD_SIZE - W) >> 1;
-  assert.equal(g.p.level, 4); assert.equal(g.p.ammo, 20); assert.deepEqual(g.p.res, { wood: 5, stone: 1, scrap: 2 });
+  assert.equal(g.p.level, 4); assert.equal(rounds(g), 20); assert.deepEqual(g.p.res, { wood: 5, stone: 1, scrap: 2 });
   assert.equal(g.p.x, 48 * TS + off * TS, 'player moved with the map');
   assert.equal(w.get(off + 5, off + 40), T.GRASS); assert.equal(w.get(off + 4000 % W + 1, off + (4000 / W | 0)), T.WALL, 'old tiles preserved at the offset');
   assert.equal(w.home.x, off + 48, 'home carried over'); assert.equal(w.deadNests.size, 1); assert.equal(w.nestsLeft(), w.nestTotal - 1);
@@ -530,11 +540,11 @@ const { validateItems } = await import('../src/core/items.js');
   const dmg = (id) => raw.items.find((x) => x.id === id).weapon.damage;
   assert.ok(dmg('knife') < dmg('baseball_bat') && dmg('baseball_bat') < dmg('machete') && dmg('machete') < dmg('steel_sword') && dmg('steel_sword') < dmg('big_floppy'), 'melee ladder');
   assert.ok(dmg('slingshot') < dmg('makeshift_pistol') && dmg('makeshift_pistol') < dmg('makeshift_rifle') && dmg('makeshift_rifle') < dmg('legendary_rifle'), 'ranged ladder');
-  const bat = raw.items.find((x) => x.id === 'baseball_bat').weapon, base = getData().weapons.bat;
+  const bat = raw.items.find((x) => x.id === 'baseball_bat').weapon, base = { damage: 17, rate: 0.48 };
   assert.equal(bat.damage, base.damage); assert.equal(bat.rate, base.rate);
-  const pis = raw.items.find((x) => x.id === 'makeshift_pistol').weapon, bp = getData().weapons.pistol;
+  const pis = raw.items.find((x) => x.id === 'makeshift_pistol').weapon, bp = { damage: 10, mag: 12 };
   assert.equal(pis.damage, bp.damage); assert.equal(pis.mag, bp.mag);
-  ok('catalogue: ladders, 14 legendaries, PAS1 names, starting weapons match weapons.json');
+  ok('catalogue: ladders, 14 legendaries, PAS1 names, starting weapons keep their PAS2 numbers');
 }
 
 { // ---- bad data is rejected with a clear message ----
@@ -603,30 +613,30 @@ const { validateItems } = await import('../src/core/items.js');
   assert.ok(Math.abs(g.s.meleeMul - 1.2) < 1e-9, 'STR +4% melee damage per point'); assert.ok(Math.abs(g.s.xpMul - 1.2) < 1e-9, 'WIT +2% XP per point');
   assert.equal(g.s.armor, 2, 'END gives armor 0.5 per point');
   // a full cloth set: armor and the set bonus
-  g.p.pts = {}; g.p.gear = ['head', 'body', 'legs'].map((sl) => ({ it: iid('cloth_' + sl) })); g.recalc();
+  g.p.pts = {}; wear(g, ['cloth_head', 'cloth_body', 'cloth_legs']);
   assert.equal(g.s.armor, 1 + 2 + 1.5, 'armor from pieces'); assert.equal(g.s.maxHp, 110, 'three cloth pieces trigger the +10 HP set bonus');
-  g.p.gear = ['head', 'body'].map((sl) => ({ it: iid('cloth_' + sl) })); g.recalc(); assert.equal(g.s.maxHp, 100, 'two pieces: no set bonus');
+  wear(g, ['cloth_head', 'cloth_body']); assert.equal(g.s.maxHp, 100, 'two pieces: no set bonus');
   // armor formula: diminishing returns, never below the floor
-  g.p.gear = []; g.p.perm = { armor: 50 }; g.recalc(); assert.ok(Math.abs(g.s.dmgTaken - 0.5) < 1e-9, '50 armor halves damage');
+  wear(g, []); g.p.perm = { armor: 50 }; g.recalc(); assert.ok(Math.abs(g.s.dmgTaken - 0.5) < 1e-9, '50 armor halves damage');
   g.p.perm = { armor: 5000 }; g.recalc(); assert.equal(g.s.dmgTaken, cfg.minDamageTaken, 'damage floor');
   g.p.hp = 100; g.hurtPlayer(10); assert.ok(Math.abs(g.p.hp - 98) < 1e-9, 'floor 20% of 10');
-  g.p.perm = {}; g.p.gear = [{ it: iid('kevlar_head') }, { it: iid('kevlar_body') }, { it: iid('kevlar_legs') }]; g.recalc();
+  g.p.perm = {}; wear(g, ['kevlar_head', 'kevlar_body', 'kevlar_legs']);
   assert.ok(g.s.acidMul < 0.7, 'kevlar set resists acid'); g.p.hp = 100; g.hurtPlayer(10, true); const acidHit = 100 - g.p.hp; g.p.hp = 100; g.hurtPlayer(10, false);
   assert.ok(acidHit < 100 - g.p.hp, 'acid does less damage to kevlar');
   // affixes feed the same table
-  g.p.gear = [{ it: iid('leather_feet'), aff: [getTables().affixes.index.of_the_sprinter] }]; g.recalc();
+  wear(g, [['leather_feet', [getTables().affixes.index.of_the_sprinter]]]);
   assert.ok(g.s.speed > 150 * 1.059, 'affix stats apply');
   // a gear point of strength counts as an attribute
-  g.p.gear = []; g.p.perm = { str: 3 }; g.recalc(); assert.equal(g.s.attr.str, 8);
+  wear(g, []); g.p.perm = { str: 3 }; g.recalc(); assert.equal(g.s.attr.str, 8);
   ok('attributes, gear, sets, affixes and armor formula derive correctly');
 }
 
 { // ---- bag: stacking, non-stackables, removal ----
   const g = mk();
-  bagAdd(g, iid('rotten_flesh'), 35); assert.equal(g.p.bag.length, 2, '35 parts = a full stack of 30 plus 5'); assert.equal(bagCount(g, iid('rotten_flesh')), 35);
-  bagAdd(g, iid('baseball_bat'), 1); bagAdd(g, iid('baseball_bat'), 1); assert.equal(g.p.bag.filter((x) => x.it === iid('baseball_bat')).length, 2, 'weapons never stack');
-  bagAdd(g, iid('knife'), 1, [0]); assert.equal(g.p.bag.at(-1).aff[0], 0, 'affixes stay on the instance');
-  assert.ok(bagTake(g, iid('rotten_flesh'), 32)); assert.equal(bagCount(g, iid('rotten_flesh')), 3); assert.equal(g.p.bag.filter((x) => x.it === iid('rotten_flesh')).length, 1, 'emptied stacks disappear');
+  bagAdd(g, iid('rotten_flesh'), 35); assert.equal(ents(g, iid('rotten_flesh')).length, 2, '35 parts = a full stack of 30 plus 5'); assert.equal(bagCount(g, iid('rotten_flesh')), 35);
+  bagAdd(g, iid('baseball_bat'), 1); bagAdd(g, iid('baseball_bat'), 1); assert.equal(ents(g, iid('baseball_bat')).length, 2, 'weapons never stack');
+  bagAdd(g, iid('knife'), 1, [0]); assert.equal(ents(g, iid('knife'))[0].aff[0], 0, 'affixes stay on the instance');
+  assert.ok(bagTake(g, iid('rotten_flesh'), 32)); assert.equal(bagCount(g, iid('rotten_flesh')), 3); assert.equal(ents(g, iid('rotten_flesh')).length, 1, 'emptied stacks disappear');
   assert.ok(!bagTake(g, iid('rotten_flesh'), 4), 'cannot take more than owned'); assert.equal(bagCount(g, iid('rotten_flesh')), 3, 'failed take changes nothing');
   ok('bag stacking, instances and removal');
 }
@@ -654,7 +664,7 @@ const { validateItems } = await import('../src/core/items.js');
 { // ---- crafting: recipes consume parts and make potions ----
   const g = mk(), R = getTables().recipes, find = (id) => R.find((r) => r.id === id);
   assert.ok(!canCraft(g, find('vigor_potion')), 'cannot craft with nothing');
-  assert.equal(g.craft('vigor_potion'), false); assert.equal(g.p.bag.length, 0);
+  assert.equal(g.craft('vigor_potion'), false); assert.equal(bagCount(g, iid('vigor_potion')), 0);
   g.give('water_bottle', 2); g.give('rotten_flesh', 7); g.give('tough_hide', 1);
   assert.ok(g.craft('vigor_potion')); assert.equal(bagCount(g, iid('rotten_flesh')), 4); assert.equal(bagCount(g, iid('tough_hide')), 0); assert.equal(bagCount(g, iid('vigor_potion')), 1);
   assert.equal(g.craft('vigor_potion'), false, 'second brew lacks hide');
@@ -666,10 +676,10 @@ const { validateItems } = await import('../src/core/items.js');
 }
 
 { // ---- end to end: kill, loot, brew, drink ----
-  const g = mk(31); g.pickType = () => g.et.index.brute; g.world.tier = () => 1; g.p.hp = 1e9;
-  for (let i = 0; i < 60; i++) { const e = g.spawn(g.p.x + 200, g.p.y, false); g.hurt(e, 1e9); }
+  const g = mk(31); g.pickType = () => g.et.index.brute; g.world.tier = () => 1; g.p.hp = 1e9; g.equipEntry(makeEntry(iid('backpack')));
+  for (let i = 0; i < 25; i++) { const e = g.spawn(g.p.x + 200, g.p.y, false); g.hurt(e, 1e9); }
   for (const d of g.drops) { d.x = g.p.x; d.y = g.p.y; } g.updateDrops(0.016);
-  assert.ok(bagCount(g, iid('brute_heart')) >= 5, 'brutes drop hearts'); assert.ok(g.p.bag.some((s) => getTables().items.rarity[s.it] >= 2), 'some uncommon+ loot');
+  assert.ok(bagCount(g, iid('brute_heart')) >= 5, 'brutes drop hearts'); assert.ok(invEntries(g.p.inv).some((s) => getTables().items.rarity[s.it] >= 2), 'some uncommon+ loot');
   g.give('water_bottle', 5); g.give('glue', 5); g.give('duct_tape', 5);
   const have = (n) => bagCount(g, iid(n));
   assert.ok(have('severed_hand') >= 3 && have('bone_shard') >= 3, 'enough parts for a potent might potion');
@@ -688,12 +698,140 @@ const { validateItems } = await import('../src/core/items.js');
   g.give('baseball_bat', 1, [0]); g.give('wit_potion', 2); g.p.pts = { wit: 3 }; g.p.buffs.push({ k: 'damagePct', v: 10, t: 30 }); g.p.cd.bandage = 4; g.p.perm = { maxHp: 20 }; g.p.lore = ['survival_manual'];
   const st = await openStore(true); await saveGame(2, g, st);
   const g2 = Game.fromSave(JSON.parse(JSON.stringify({ data: (await loadGame(2, st)).data, chunks: [] })) && await loadGame(2, st));
-  assert.deepEqual(g2.p.bag, g.p.bag); assert.deepEqual(g2.p.pts, g.p.pts); assert.deepEqual(g2.p.buffs, g.p.buffs); assert.deepEqual(g2.p.cd, g.p.cd); assert.deepEqual(g2.p.perm, g.p.perm); assert.deepEqual(g2.p.lore, g.p.lore);
+  assert.deepEqual(serializeInv(g2.p.inv), serializeInv(g.p.inv)); assert.deepEqual(g2.p.pts, g.p.pts); assert.deepEqual(g2.p.buffs, g.p.buffs); assert.deepEqual(g2.p.cd, g.p.cd); assert.deepEqual(g2.p.perm, g.p.perm); assert.deepEqual(g2.p.lore, g.p.lore);
   assert.equal(g2.s.maxHp, 100 + 20 + 0, 'permanent HP applies on load'); assert.ok(g2.s.attr.wit === 8);
   // an old save with none of these fields loads fine
-  const old = JSON.parse(JSON.stringify((await loadGame(2, st)).data)); for (const k of ['bag', 'pts', 'buffs', 'cd', 'perm', 'lore', 'gear']) delete old.player[k];
-  const g3 = Game.fromSave({ data: old, chunks: new Map() }); assert.deepEqual(g3.p.bag, []); assert.deepEqual(g3.p.pts, {}); assert.equal(g3.s.maxHp, 100);
+  const old = JSON.parse(JSON.stringify((await loadGame(2, st)).data)); for (const k of ['inv', 'bag', 'pts', 'buffs', 'cd', 'perm', 'lore', 'gear', 'ammo']) delete old.player[k];
+  const g3 = Game.fromSave({ data: old, chunks: new Map() }); assert.equal(rounds(g3), 48); assert.deepEqual(g3.p.pts, {}); assert.equal(g3.s.maxHp, 100);
   ok('crates and nests drop loot; character data survives save/load; old saves still load');
 }
+
+
+// =====================================================================================
+// Step 4: grid inventory, equipment, ammo as items
+// =====================================================================================
+const INV = await import('../src/sim/inventory.js');
+const EQ = await import('../src/sim/equipment.js');
+
+{ // ---- placement, collision, rotation ----
+  const g = INV.newGrid(6, 4), bat = iid('baseball_bat'), pistol = iid('makeshift_pistol');   // bat 1x4, pistol 2x1
+  const a = INV.makeEntry(bat), b = INV.makeEntry(pistol), c = INV.makeEntry(pistol);
+  assert.ok(INV.place(g, a, 0, 0)); assert.equal(g.cells[0], a); assert.equal(g.cells[3 * 6], a, 'bat covers 4 cells down');
+  assert.ok(!INV.canPlace(g, pistol, 0, 2, 0), 'overlap rejected'); assert.ok(!INV.canPlace(g, pistol, 5, 0, 0), 'off the right edge'); assert.ok(!INV.canPlace(g, bat, 1, 1, 0), 'off the bottom');
+  assert.ok(INV.place(g, b, 1, 0)); assert.ok(!INV.place(g, c, 2, 0), 'pistol overlaps the other pistol');
+  assert.ok(INV.place(g, c, 3, 0));
+  // rotation changes the footprint
+  assert.ok(INV.canPlace(g, bat, 1, 3, 1), 'a rotated bat (4x1) fits along the bottom row'); assert.ok(!INV.canPlace(g, bat, 3, 3, 1), 'but not past the right edge');
+  const d = INV.makeEntry(bat); assert.ok(INV.place(g, d, 2, 3, 1), 'placed rotated'); assert.equal(g.cells[3 * 6 + 5], d);
+  // rotate in place: blocked by a neighbour, ok when free
+  assert.ok(!INV.rotate(a), 'rotating the bat in place hits the pistols'); assert.equal(a.rot, 0);
+  INV.remove(g, d); assert.equal(g.cells[3 * 6 + 5], null, 'removal frees cells'); assert.equal(g.entries.length, 3);
+  const solo = INV.newGrid(6, 4), e = INV.makeEntry(bat); INV.place(solo, e, 0, 0); assert.ok(INV.rotate(e)); assert.equal(e.rot, 1); assert.equal(solo.cells[3], e); assert.equal(solo.cells[6], null);
+  // find-first-fit tries both orientations
+  const tight = INV.newGrid(4, 1); assert.deepEqual(INV.findFit(tight, bat), { x: 0, y: 0, rot: 1 }, 'bat only fits rotated in a 4x1'); assert.equal(INV.findFit(INV.newGrid(3, 3), bat), null);
+  ok('grid: collision, edges, rotation, first fit');
+}
+
+{ // ---- stacking, splitting, moving, containers ----
+  const I = getTables().items, g = INV.newGrid(4, 4), h = INV.newGrid(3, 3), flesh = iid('rotten_flesh');
+  assert.equal(INV.addTo(g, flesh, 70), 0); assert.deepEqual(g.entries.map((x) => x.n), [30, 30, 10], 'stacks of 30 plus remainder'); assert.equal(INV.countIn(g, flesh), 70);
+  assert.equal(INV.addTo(g, flesh, 10), 0); assert.deepEqual(g.entries.map((x) => x.n), [30, 30, 20], 'tops up the partial stack');
+  const full = INV.newGrid(1, 1); INV.addTo(full, flesh, 30); assert.equal(INV.addTo(full, flesh, 5), 5, 'returns what did not fit');
+  assert.equal(INV.takeFrom(g, flesh, 45), 45); assert.equal(INV.countIn(g, flesh), 35);
+  // merge by dropping on a stack, split off a few
+  const x = g.entries[0], y = INV.split(x, 4); assert.ok(y && y.n === 4 && x.n + y.n === (x.n + 4)); assert.equal(INV.countIn(g, flesh), 35);
+  const sp = g.entries.find((q) => q.n === 4); const dst = g.entries.find((q) => q !== sp);
+  assert.ok(INV.move(sp, g, dst.x, dst.y), 'dropping on the same item merges'); assert.equal(INV.countIn(g, flesh), 35);
+  assert.equal(INV.split(INV.makeEntry(iid('baseball_bat')), 1), null, 'single items do not split');
+  // move across grids, refuse when blocked, nothing changes on refusal
+  const knife = INV.makeEntry(iid('knife')); INV.place(g, knife, 3, 3, 0);
+  assert.ok(INV.move(knife, h, 0, 0)); assert.equal(knife.parent, h); assert.equal(g.cells[3 * 4 + 3], null);
+  const blocker = INV.makeEntry(iid('makeshift_pistol')); assert.ok(INV.place(h, blocker, 1, 2));
+  const snap = JSON.stringify(INV.serialize(h)); assert.ok(!INV.move(knife, h, 1, 2)); assert.equal(JSON.stringify(INV.serialize(h)), snap, 'failed move changes nothing');
+  assert.ok(INV.move(knife, h, 1, 0), 'a nudge into free space works, even overlapping its old footprint');
+  // containers own grids; no putting a container inside itself or its descendants
+  const pack = INV.makeEntry(iid('backpack')), pouch = INV.makeEntry(iid('lootbag'));
+  assert.equal(pack.grid.w, 8); assert.equal(pack.grid.h, 6); assert.equal(pouch.grid.w, 4);
+  assert.ok(INV.place(pack.grid, pouch, 0, 0), 'a lootbag can sit inside a backpack');
+  assert.ok(!INV.move(pack, pouch.grid, 0, 0), 'a backpack cannot go into its own lootbag'); assert.ok(!INV.move(pouch, pouch.grid, 0, 0), 'nor a bag into itself');
+  INV.addTo(pouch.grid, flesh, 40);
+  const back = INV.deserialize(INV.serialize(pack.grid)); assert.equal(INV.countIn(back.entries[0].grid, flesh), 40, 'nested contents survive a save round trip');
+  ok('grid: stacks, split/merge, cross-grid moves, nested containers, serialization');
+}
+
+{ // ---- equipment: slots, effects, swapping, pack-full refusals ----
+  const g = mk(), inv = g.p.inv, I = getTables().items;
+  assert.equal(inv.equip.weapon1 && I.ids[inv.equip.weapon1.it], 'makeshift_pistol'); assert.equal(I.ids[inv.equip.weapon2.it], 'baseball_bat'); assert.equal(rounds(g), 48);
+  assert.equal(g.wdef.name, 'Makeshift Pistol');
+  // armor: equip from the pack, stats follow, unequip removes them
+  g.give('metal_body'); const body = ents(g, iid('metal_body'))[0], spd = g.s.speed, armor0 = g.s.armor;
+  assert.equal(g.equipEntry(body), 'body'); assert.ok(g.s.armor >= armor0 + 4, 'metal body adds armor'); assert.ok(g.s.speed < spd, 'metal slows you (-4% speed)');
+  assert.ok(!invEntries(inv).includes(body) || inv.equip.body === body); assert.equal(ents(g, iid('metal_body')).length, 0, 'equipped items leave the grid');
+  assert.ok(g.unequipSlot('body')); assert.equal(g.s.armor, armor0); assert.equal(ents(g, iid('metal_body')).length, 1);
+  // swapping: the old piece goes back to the pack
+  g.give('cloth_head'); g.give('leather_head'); g.equipEntry(ents(g, iid('cloth_head'))[0]); g.equipEntry(ents(g, iid('leather_head'))[0]);
+  assert.equal(I.ids[inv.equip.head.it], 'leather_head'); assert.equal(ents(g, iid('cloth_head')).length, 1, 'replaced hat returned to the pack');
+  // wrong slot / non-equippable
+  g.give('bandage'); assert.equal(g.equipEntry(ents(g, iid('bandage'))[0]), null);
+  // equipping a weapon into the second slot swaps what is in hand
+  g.give('machete'); g.setWeapon(1); assert.equal(g.wdef.name, 'Baseball Bat');
+  assert.equal(g.equipEntry(ents(g, iid('machete'))[0], 'weapon2'), 'weapon2'); assert.equal(g.wdef.name, 'Machete', 'the weapon in hand updates immediately'); assert.equal(ents(g, iid('baseball_bat')).length, 1);
+  // an affixed weapon in hand contributes its affix stats
+  const dmg0 = g.s.damage; g.give('knife', 1, [getTables().affixes.index.sharp || 0]); g.equipEntry(ents(g, iid('knife'))[0], 'weapon2');
+  assert.ok(g.s.damage >= dmg0, 'weapon affixes feed the stats');
+  // a backpack adds room, and the pack-full rules
+  for (const e of [...inv.pockets.entries]) INV.remove(inv.pockets, e); // tidy the pockets
+  const cells = EQ.grids(inv).reduce((a, q) => a + q.w * q.h, 0); g.give('backpack'); g.equipEntry(ents(g, iid('backpack'))[0]);
+  assert.equal(EQ.grids(inv).reduce((a, q) => a + q.w * q.h, 0), cells + 48, 'backpack grid is added'); assert.ok(g.s.speed < 150 * 1.0001);
+  // weapon with an empty hand: fists
+  g.unequipSlot('weapon2'); g.setWeapon(1); assert.equal(g.wdef.name, 'Fists'); assert.equal(g.wdef.kind, 'melee');
+  ok('equipment: slots, stat effects, swapping, weapon in hand, backpack, fists');
+}
+
+{ // ---- a full pack: pickups stay on the ground, crafted/given items spill, nothing is lost or duplicated ----
+  const g = mk(), I = getTables().items, inv = g.p.inv;
+  const junk = iid('rotten_flesh'); while (EQ.invAdd(inv, junk, 30) === 0);        // fill every cell
+  const before = invCount(inv, junk);
+  g.drops.length = 0; g.drops.push({ x: g.p.x, y: g.p.y, it: junk, n: 12, life: 50 }); g.events.length = 0; g.updateDrops(0.016);
+  assert.equal(g.drops.length, 1, 'drop stays on the ground when there is no room'); assert.equal(invCount(inv, junk), before); assert.ok(g.events.some((e) => e.type === 'msg' && /full/.test(e.text)));
+  g.events.length = 0; g.updateDrops(0.016); assert.equal(g.events.filter((e) => e.type === 'msg').length, 0, 'the warning is not spammed every frame');
+  // free one cell: a partial pickup takes what fits and leaves the rest
+  const stack = ents(g, junk).find((e) => e.n === 30); stack.n = 25; g.drops[0].n = 12; g.updateDrops(0.016);
+  assert.equal(invCount(inv, junk), before - 5 + 5, 'the stack was topped up'); assert.equal(g.drops.length, 1); assert.equal(g.drops[0].n, 7, 'remaining 7 stay on the ground');
+  assert.equal(g.drops[0].it, junk);
+  g.drops.length = 0; g.give('bandage', 2); assert.equal(g.drops.length, 1, 'give() with no room drops the item at your feet'); assert.equal(g.drops[0].n, 2);
+  g.p.res.scrap = 100; assert.ok(EQ.invCanFit(inv, iid('scrap_rounds'), 12), 'room left in the partial ammo stack'); assert.ok(!EQ.invCanFit(inv, iid('scrap_rounds'), 13));
+  assert.ok(g.convertScrap()); assert.ok(g.convertScrap()); assert.equal(g.convertScrap(), false, 'convert refuses once the stack is full and there is no free cell');
+  ok('full pack: drops stay put, partial pickups, spills, no spam');
+}
+
+{ // ---- ammo is a real item: reload consumes stacks, spread across grids, death halves it ----
+  const g = mk(); setAmmo(g, 0); g.equipEntry(INV.makeEntry(iid('backpack')));
+  EQ.invAdd(g.p.inv, iid('scrap_rounds'), 100); assert.equal(g.ammoCount(), 100, 'reserve = all rounds in all grids'); assert.equal(ents(g, iid('scrap_rounds')).length, 2);
+  g.p.mag = 0; assert.ok(g.reload()); step(g, 1.5); assert.equal(g.p.mag, 12); assert.equal(g.ammoCount(), 88);
+  assert.equal(ents(g, iid('scrap_rounds')).map((e) => e.n).sort((a, b) => a - b).join(), '28,60', 'the smaller stack was spent first');
+  g.setWeapon(1); assert.equal(g.ammoCount(), 0, 'melee has no reserve'); g.setWeapon(0);
+  g.die(); assert.equal(g.ammoCount(), 14 + 30, 'half of each stack is lost on death (rounded up)');
+  ok('ammo: stacks in the inventory, reload takes from them, death halves');
+}
+
+{ // ---- saves: grids, equipment and nested containers round trip; pre-Step-4 saves migrate ----
+  const g = mk(); g.equipEntry(INV.makeEntry(iid('backpack'))); g.equipEntry(INV.makeEntry(iid('tactical_vest')));
+  g.give('rotten_flesh', 45); g.give('katana', 1, [0]); g.give('metal_head'); g.equipEntry(ents(g, iid('metal_head'))[0]);
+  const bag = INV.makeEntry(iid('lootbag')); INV.addTo(bag.grid, iid('bone_shard'), 12); EQ.grids(g.p.inv)[1].entries.length; assert.ok(INV.place(g.p.inv.equip.backpack.grid, bag, 0, 4));
+  const json = JSON.parse(JSON.stringify(g.toSave('x'))); const g2 = Game.fromSave({ data: json, chunks: new Map() });
+  assert.deepEqual(EQ.serializeInv(g2.p.inv), EQ.serializeInv(g.p.inv)); assert.equal(g2.p.inv.equip.backpack.grid.entries.find((e) => e.grid).grid.entries[0].n, 12);
+  assert.equal(g2.s.armor, g.s.armor); assert.equal(g2.wdef.name, g.wdef.name);
+  assert.ok(json.player.inv && !json.player.bag && !json.player.ammo, 'new saves have only the grid');
+  // a Step-3 save: flat bag + gear list + ammo counter
+  const old = JSON.parse(JSON.stringify(g.toSave('old'))); delete old.player.inv;
+  old.player.bag = [{ it: iid('rotten_flesh'), n: 30 }, { it: iid('rotten_flesh'), n: 12 }, { it: iid('machete'), n: 1, aff: [0] }]; old.player.ammo = 130; old.player.gear = [{ it: iid('leather_body') }, { it: iid('cloth_head') }];
+  const g3 = Game.fromSave({ data: old, chunks: new Map() });
+  assert.equal(rounds(g3), 130); assert.equal(bagCount(g3, iid('rotten_flesh')), 42); assert.equal(ents(g3, iid('machete'))[0].aff[0], 0);
+  assert.equal(I0(g3.p.inv.equip.body), 'leather_body'); assert.equal(I0(g3.p.inv.equip.head), 'cloth_head'); assert.equal(g3.s.armor >= 3, true);
+  assert.equal(g3.wdef.name, 'Makeshift Pistol', 'starting weapons are equipped on migration');
+  ok('saves: grids and nested containers round trip; Step-3 saves migrate bag/gear/ammo into the grid');
+}
+function I0(e) { return e && getTables().items.ids[e.it]; }
 
 console.log(`\n${passed} checks passed`);

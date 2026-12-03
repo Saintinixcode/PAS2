@@ -12,8 +12,7 @@ export function updateDrops(game, dt) {
       d.x += ((p.x - d.x) / dd) * sp * dt; d.y += ((p.y - d.y) / dd) * sp * dt;
     }
     if (d2 < 14 * 14) {
-      game.pickup(d);
-      list[i] = list[list.length - 1]; list.pop();
+      if (game.pickup(d)) { list[i] = list[list.length - 1]; list.pop(); }
     } else if (d.life <= 0) { list[i] = list[list.length - 1]; list.pop(); }
   }
 }
