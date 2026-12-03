@@ -1,6 +1,7 @@
 import { Game, UPGRADES, DAY_LEN, NIGHT_START } from './game.js';
-import { loadData } from './core/data.js';
-import { renderDebug } from './debugui.js';
+import { loadData, getTables } from './core/data.js';
+import { bagCount } from './sim/use.js';
+import { createInventoryUI } from './ui/inventory.js';
 import { newWorld } from './maps.js';
 import { Renderer } from './render.js';
 import { BUILDS, TS } from './tiles.js';
@@ -107,6 +108,12 @@ function hud() {
   const left = game.world.nestsLeft();
   setText('zone', `${z || 'Wilds'} · ${left} nests left`);
 
+  // hotbar
+  for (let i = 0; i < 4; i++) {
+    const it = p.hot[i], I = getTables().items, el = $('hot' + i);
+    setText('hotg' + i, it >= 0 ? I.glyph[it] : ''); setText('hotc' + i, it >= 0 ? String(bagCount(game, it)) : '');
+    setClass(el, 'hs' + i, 'empty', it < 0 || bagCount(game, it) === 0);
+  }
   // weapon panel
   setText('wname', w.name);
   if (w.kind === 'ranged') {
@@ -132,6 +139,7 @@ function toast(text, kind) {
 function handleEvents() {
   for (const ev of game.events.splice(0)) {
     if (ev.type === 'msg') toast(ev.text, ev.kind);
+    else if (ev.type === 'openloot') inventory.open('gear');
     else if (ev.type === 'levelup') {
       const box = $('choices'); box.innerHTML = '';
       for (const u of ev.choices) {
@@ -151,7 +159,7 @@ $('respawn').onclick = () => { game.respawn(); show('death', false); };
 let userPaused = false;
 function setPause(on) {
   if (!game || game.dead || game.choices) return;
-  userPaused = on; game.paused = on; show('pause', on); if (on) game.input.fire = false;
+  userPaused = on; game.paused = on || inventory.isOpen; show('pause', on); if (on) game.input.fire = false;
   if (on) {
     save();
     $('pausestats').textContent = `Day ${game.time.day} · ${game.stats.kills} kills · ${game.stats.nests} nests cleared · ${game.stats.deaths} deaths · ${Math.round(game.stats.playTime / 60)} min played`;
@@ -162,14 +170,13 @@ $('savenow').onclick = async () => { toast((await save()) ? 'Saved.' : 'Save fai
 $('export').onclick = async () => { await save(); exportSlot(slot); };
 $('quit').onclick = toMenu;
 
-// ---------- temporary backpack / debug panel (key I) ----------
-let bagOpen = false;
-function toggleBag(on) {
-  if (!game || game.dead || game.choices || userPaused) return;
-  bagOpen = on; game.paused = on; show('bagscreen', on); if (on) { game.input.fire = false; refreshBag(); }
-}
-function refreshBag() { renderDebug(game, $('bagbody'), refreshBag); }
-window.__pas = { give: (id, n = 1) => { game.give(id, n); if (bagOpen) refreshBag(); } };
+// ---------- inventory popup (Tab / I) ----------
+const inventory = createInventoryUI({
+  root: $('invroot'), getGame: () => game, toast,
+  onToggle: (on) => { if (game) { game.paused = on || userPaused; if (on) { game.input.fire = false; keys.clear(); } } },
+});
+function toggleInventory() { if (!game || game.dead || game.choices || userPaused || !running) return; inventory.toggle(); }
+window.__pas = { give: (id, n = 1) => { game.give(id, n); inventory.refresh(); } };
 
 // ---------- input ----------
 const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -181,14 +188,16 @@ function readInput() {
 }
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if (e.code === 'Escape') { if (bagOpen) { toggleBag(false); return; } if (game) setPause(!userPaused); return; }
-  if (e.code === 'KeyI' && game && running && !e.repeat) { toggleBag(!bagOpen); return; }
+  if (e.code === 'Escape') { if (inventory.isOpen) { inventory.close(); return; } if (game) setPause(!userPaused); return; }
+  if ((e.code === 'KeyI' || e.code === 'Tab') && game && running) { e.preventDefault(); if (!e.repeat) toggleInventory(); return; }
+  if (inventory.isOpen) return;
   keys.add(e.code);
   if (!game || !running) return;
   if (e.code >= 'Digit1' && e.code <= 'Digit9') {
     const n = +e.code.slice(5);
     if (game.build) { if (n <= BUILDS.length) { game.build = n; game.lastBuild = n; } } // build mode: pick a piece
-    else game.setWeapon(n - 1);                                                       // otherwise: pick a weapon
+    else if (n >= 3 && n <= 6) game.useHot(n - 3);                                    // 3-6: quick slots
+    else game.setWeapon(n - 1);                                                       // 1-2: pick a weapon
   }
   if (!e.repeat) {
     if (e.code === 'KeyB') game.toggleBuild();

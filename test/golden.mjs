@@ -13,7 +13,7 @@ await loadData();
 // Updated in Step 1 (91c20ff3 -> 5ff15ed3 -> 6beaf091 after playtest tweaks: bat 24->17 dmg, 5 scrap = 5 ammo)
 // and in Step 2 (-> 2c656f20: 512x512 chunk world, new nest layout, danger tiers) on purpose: mouse-aimed finite-ammo combat, cap 220 -> 60,
 // new spawn tuning, spitter/bloater types, XP on kill, ground drops. Any other change here is a regression.
-export const EXPECTED = 'a93b5277';
+export const EXPECTED = '5fc5a4f7';
 
 export function runGolden() {
   const g = new Game(newWorld('fort-hollow'));

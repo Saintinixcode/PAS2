@@ -16,6 +16,7 @@ import * as player from './sim/player.js';
 import * as loot from './sim/loot.js';
 import * as use from './sim/use.js';
 import * as equipment from './sim/equipment.js';
+import * as invops from './sim/invops.js';
 import { makeEntry } from './sim/inventory.js';
 
 export { DAY_LEN, NIGHT_START } from './sim/constants.js';
@@ -47,7 +48,7 @@ export class Game {
       res: { wood: 0, stone: 0, scrap: 0 }, up: {}, fireCd: 0, facing: 0, pending: 0,
       mag: 12, reload: 0, weapon: 0, clickCd: 0, flash: 0,
       inv: saved ? equipment.newInventory() : equipment.starterInventory(), // pockets + equipped items and containers
-      pts: {}, buffs: [], cd: {}, perm: {}, lore: [], gear: [], // attribute points, timed buffs, cooldowns, permanent boosts, read lore, gear (derived)
+      hot: [-1, -1, -1, -1], pts: {}, buffs: [], cd: {}, perm: {}, lore: [], gear: [], // attribute points, timed buffs, cooldowns, permanent boosts, read lore, gear (derived)
     };
     const T = getTables();
     this.enemyLoot = T.enemies.names.map((n) => T.loot.tables[n]); this.crateLoot = T.loot.tables.crate; this.nestLoot = T.loot.tables.nest;
@@ -69,12 +70,13 @@ export class Game {
 
   toSave(name) {
     const p = this.p;
-    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, mag: p.mag, weapon: p.weapon, inv: equipment.serializeInv(p.inv), pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore }, this.time, this.stats, name);
+    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, mag: p.mag, weapon: p.weapon, inv: equipment.serializeInv(p.inv), hot: p.hot.map((i) => (i >= 0 ? getTables().items.ids[i] : '')), pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore }, this.time, this.stats, name);
   }
 
   loadSaved(d) {
-    const { inv, bag, gear, ammo, ...rest } = d.player;
+    const { inv, bag, gear, ammo, hot, ...rest } = d.player;
     Object.assign(this.p, rest);
+    const ix = getTables().items.index; this.p.hot = [0, 1, 2, 3].map((i) => (hot && hot[i] && ix[hot[i]] !== undefined ? ix[hot[i]] : -1));
     this.p.inv = this.migrateInv(inv, bag, gear, ammo);
     this.build = d.player.build || 0;
     if (this.build) this.lastBuild = this.build;
@@ -198,6 +200,13 @@ export class Game {
   tickUse(...a) { return use.tickUse(this, ...a); }
   give(id, n = 1, aff) { return use.bagAdd(this, getTables().items.index[id], n, aff); }
   setWeapon(...a) { return player.setWeapon(this, ...a); }
+  refreshAfterInv() { player.refreshWeapon(this); this.recalc(); }
+  dropToGround(...a) { return invops.dropToGround(this, ...a); }
+  quickMove(...a) { const r = invops.quickMove(this, ...a); this.refreshAfterInv(); return r; }
+  takeAll() { return invops.takeAll(this); }
+  closeLoot() { invops.closeLoot(this); }
+  assignHot(...a) { return invops.assignHot(this, ...a); }
+  useHot(i) { return invops.useHot(this, i); }
   ammoCount() { return player.ammoCount(this); }
   equipEntry(entry, slot) { const r = equipment.equip(this.p.inv, entry, slot); if (r) { player.refreshWeapon(this); this.recalc(); } return r; }
   unequipSlot(slot) { const r = equipment.unequip(this.p.inv, slot); if (r) { player.refreshWeapon(this); this.recalc(); } return r; }

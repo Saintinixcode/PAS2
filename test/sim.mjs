@@ -691,7 +691,7 @@ const { validateItems } = await import('../src/core/items.js');
   const g = mk(8), I = getTables().items; const w = g.world;
   const cr = w.crates.find((c) => !c.looted); g.p.x = (cr.x + 0.5) * TS; g.p.y = (cr.y + 0.5) * TS; g.input.harvest = true; g.input.fire = false;
   for (let i = 0; i < 60; i++) g.update(1 / 30);
-  assert.ok(cr.looted); assert.ok(g.drops.length >= 3 || g.p.res.scrap > 0, 'crate spilled loot'); g.input.harvest = false;
+  assert.ok(cr.looted); assert.ok(g.loot && g.loot.grid.entries.length >= 1, 'a crate opens as a loot grid'); assert.ok(g.events.some((e) => e.type === 'openloot')); g.closeLoot(); g.input.harvest = false;
   const nest = w.nests.find((n) => n.alive); g.drops.length = 0; g.destroyNest(nest);
   const ids = g.drops.map((d) => I.ids[d.it]); assert.ok(ids.includes('scrap_rounds') && ids.includes('scrap'), 'nest drops ammo and scrap');
   assert.ok(g.drops.some((d) => I.group[d.it] >= 0 && ['melee', 'ranged', 'armor', 'accessory', 'container'].includes(I.groupNames[I.group[d.it]])), 'and at least one piece of gear');
@@ -833,5 +833,73 @@ const EQ = await import('../src/sim/equipment.js');
   ok('saves: grids and nested containers round trip; Step-3 saves migrate bag/gear/ammo into the grid');
 }
 function I0(e) { return e && getTables().items.ids[e.it]; }
+
+
+// =====================================================================================
+// Step 5: inventory popup actions (drop, quick move, loot containers, hotbar)
+// =====================================================================================
+const OPS = await import('../src/sim/invops.js');
+
+{ // ---- drop: stacks, splits, containers, and no instant re-pickup ----
+  const g = mk(); g.give('rotten_flesh', 10); const stack = ents(g, iid('rotten_flesh'))[0];
+  assert.ok(g.dropToGround(stack, 4)); assert.equal(stack.n, 6); assert.equal(g.drops.length, 1); assert.equal(g.drops[0].n, 4); assert.ok(g.drops[0].held);
+  g.updateDrops(0.016); assert.equal(g.drops.length, 1, 'a dropped item is not instantly picked back up'); assert.equal(bagCount(g, iid('rotten_flesh')), 6);
+  g.p.x += 200; g.updateDrops(0.016); assert.ok(!g.drops[0].held, 'released once you walk away'); g.p.x -= 200; for (let i = 0; i < 20; i++) g.updateDrops(0.016); assert.equal(g.drops.length, 0); assert.equal(bagCount(g, iid('rotten_flesh')), 10, 'and picked up again when you return');
+  assert.ok(g.dropToGround(stack)); assert.equal(ents(g, iid('rotten_flesh')).length, 0, 'dropping the whole stack removes it');
+  // a loaded container cannot be dropped, an empty equipped one can
+  g.give('backpack'); g.equipEntry(ents(g, iid('backpack'))[0]); const pack = g.p.inv.equip.backpack;
+  g.give('bandage', 1); const inside = EQ.grids(g.p.inv)[1]; assert.ok(INV.addTo(inside, iid('knife'), 1) === 0);
+  g.drops.length = 0; assert.equal(g.dropToGround(pack), false, 'cannot drop a container that still has things in it'); assert.equal(g.drops.length, 0); assert.ok(g.p.inv.equip.backpack);
+  INV.takeFrom(inside, iid('knife'), 1); assert.ok(g.dropToGround(pack)); assert.ok(!g.p.inv.equip.backpack, 'an empty equipped backpack can be dropped'); assert.equal(g.drops.length, 1);
+  ok('drop: partial/whole stacks, held until you step away, loaded containers refused');
+}
+
+{ // ---- quick move: loot <-> pack, equip, hop between grids ----
+  const g = mk(); g.give('backpack'); g.equipEntry(ents(g, iid('backpack'))[0]);
+  OPS.openLoot(g, 'Crate', [{ it: iid('medkit'), n: 1 }, { it: iid('rotten_flesh'), n: 40 }, { it: iid('metal_head'), n: 1 }]);
+  assert.equal(g.loot.grid.entries.length, 4, 'flesh splits into 30 + 10'); assert.ok(g.events.some((e) => e.type === 'openloot'));
+  const kit = g.loot.grid.entries.find((e) => e.it === iid('medkit')); assert.ok(g.quickMove(kit)); assert.equal(bagCount(g, iid('medkit')), 1); assert.ok(!g.loot.grid.entries.includes(kit));
+  assert.ok(g.takeAll() >= 2); assert.equal(g.loot.grid.entries.length, 0); assert.equal(bagCount(g, iid('rotten_flesh')), 40); assert.ok(bagCount(g, iid('metal_head')) === 1);
+  // pack -> crate with shift-click while a crate is open
+  const flesh = ents(g, iid('rotten_flesh'))[0]; assert.ok(g.quickMove(flesh)); assert.ok(g.loot.grid.entries.includes(flesh) || g.loot.grid.entries.some((e) => e.it === iid('rotten_flesh')));
+  g.takeAll(); g.closeLoot(); assert.equal(g.loot, null);
+  // no loot open: shift-click equips gear, unequips worn gear, and hops stackables between your grids
+  const head = ents(g, iid('metal_head'))[0]; assert.ok(g.quickMove(head)); assert.ok(g.p.inv.equip.head);
+  assert.ok(g.quickMove(g.p.inv.equip.head)); assert.ok(!g.p.inv.equip.head); assert.equal(ents(g, iid('metal_head')).length, 1);
+  const f2 = ents(g, iid('rotten_flesh'))[0], where = f2.parent; assert.ok(g.quickMove(f2)); assert.notEqual(f2.parent, where, 'moved to another grid');
+  ok('quick move: loot to pack and back, equip/unequip, hop between grids');
+}
+
+{ // ---- loot containers: leftovers are dropped on close, nothing vanishes ----
+  const g = mk(); const total = 30 + 30 + 7;
+  OPS.openLoot(g, 'Crate', [{ it: iid('rotten_flesh'), n: total }, { it: iid('katana'), n: 1 }]);
+  const L = g.loot; g.closeLoot(); assert.equal(g.loot, null);
+  const dropped = g.drops.reduce((a, d) => a + (d.it === iid('rotten_flesh') ? d.n : 0), 0); assert.equal(dropped, total, 'every item in the closed crate lands on the ground');
+  assert.ok(g.drops.every((d) => d.held)); assert.ok(L.grid.entries.length > 0);
+  // oversized loot spills at open instead of vanishing
+  const g2 = mk(); OPS.openLoot(g2, 'Crate', Array.from({ length: 30 }, () => ({ it: iid('metal_body'), n: 1 })));
+  assert.equal(g2.loot.grid.entries.length + g2.drops.length, 30, 'what does not fit in the crate grid spills to the ground'); assert.ok(g2.drops.length > 0);
+  // takeAll into a full pack leaves the rest in the crate
+  const g3 = mk(); while (EQ.invAdd(g3.p.inv, iid('rotten_flesh'), 30) === 0); OPS.openLoot(g3, 'Crate', [{ it: iid('katana'), n: 1 }]);
+  assert.equal(g3.takeAll(), 0); assert.equal(g3.loot.grid.entries.length, 1);
+  ok('loot containers: leftovers dropped on close, spill on open, take-all respects space');
+}
+
+{ // ---- moving an equipped item onto a grid cell; swapping weapon slots ----
+  const g = mk(), inv = g.p.inv; assert.ok(OPS.unequipTo(g, 'weapon2', inv.pockets, 3, 0, 0)); assert.ok(!inv.equip.weapon2); assert.equal(inv.pockets.cells[3], ents(g, iid('baseball_bat'))[0]);
+  g.setWeapon(1); assert.equal(g.wdef.name, 'Fists', 'empty hand after unequipping');
+  assert.ok(!OPS.unequipTo(g, 'weapon1', inv.pockets, 3, 1, 0), 'refused onto an occupied spot'); assert.ok(inv.equip.weapon1, 'and the weapon stays equipped');
+  ok('unequip onto a chosen cell, refused when blocked');
+}
+
+{ // ---- hotbar: assign an item type, use by slot, persists through saves ----
+  const g = mk(); g.give('bandage', 3); g.p.hp = 40; g.assignHot(0, iid('bandage'));
+  assert.ok(g.useHot(0)); assert.equal(g.p.hp, 60); assert.equal(bagCount(g, iid('bandage')), 2);
+  assert.equal(g.useHot(1), false, 'empty slot does nothing'); g.update(11); g.p.hp = 40; assert.ok(g.useHot(0));
+  while (bagCount(g, iid('bandage'))) bagTake(g, iid('bandage'), 1); assert.equal(g.useHot(0), false, 'no more bandages'); assert.equal(g.p.hot[0], iid('bandage'), 'the slot remembers the type');
+  const g2 = Game.fromSave({ data: JSON.parse(JSON.stringify(g.toSave('h'))), chunks: new Map() }); assert.equal(g2.p.hot[0], iid('bandage')); assert.deepEqual(g2.p.hot.slice(1), [-1, -1, -1]);
+  const old = JSON.parse(JSON.stringify(g.toSave('o'))); delete old.player.hot; assert.deepEqual(Game.fromSave({ data: old, chunks: new Map() }).p.hot, [-1, -1, -1, -1], 'old saves get an empty hotbar');
+  ok('hotbar: assign, use, persist, old saves');
+}
 
 console.log(`\n${passed} checks passed`);

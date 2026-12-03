@@ -2,7 +2,7 @@
 
 Status key: [ ] todo · [~] in progress · [x] done. Update this file at the end of every step.
 
-**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-4 are done; next up is Step 5.
+**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-5 are done; next up is Step 6.
 
 ## Goals (from the brief)
 1. Much bigger map, **chunk-based**, only the area around the player is loaded or simulated.
@@ -105,11 +105,12 @@ Each step: small scope, ends with `npm test` green, an updated zip (or a commit 
 - Tests: collision, rotation fit, stacking, equip/unequip effects, save/load of grids.
 - **Done notes:** `src/sim/inventory.js` (grids, stacks, split/merge, rotate, nested containers, serialize) and `src/sim/equipment.js` (pockets 6x4 plus belt/vest/backpack grids, 11 slots, equip/unequip/swap). Weapons now come from the equipped items (`weapons.json` is gone; empty hands = fists). Ammo is real stacks (no 240 cap; the pack is the limit). Full pack: pickups stay on the ground, `give`/craft spill at your feet. Pre-Step-4 saves migrate bag/gear/ammo into the grid. **Deferred:** magazines as separate items (loaded rounds are still `p.mag`, shared between guns), belt quick-slots/hotbar (Step 5 HUD), other ammo types in play (only scrap rounds are fired so far), legendary procs.
 
-### Step 5: Inventory popup  [ ]
+### Step 5: Inventory popup  [x]
 - Side panel, under half the screen, opens on **Tab/I**; game pauses while any menu is open.
 - Gear tab: paper-doll slots plus grid(s); drag and drop, R to rotate, right-click menu (use, equip, drop, split), shift-click quick move; tooltip.
 - Open a crate or grave in a second grid beside yours (Take All).
 - HUD: hotbar of quick slots, ammo/mag counter, equipped weapon, simple status icons.
+- **Done notes:** `src/ui/inventory.js` (panel) + `src/sim/invops.js` (testable actions). Tab/I opens it; Esc/Tab closes. Drag between grids and the paper doll, drag outside the panel to drop, R rotates while dragging, shift-click quick move, double-click use/equip, right-click menu (use, equip, split, quick slot, drop). Crates open as an 8x5 grid beside yours (Take all; leftovers drop when you close). Hotbar keys 3-6 (item types, set from the right-click menu). Dropped items are ignored until you step away. A temporary Craft tab keeps the recipes usable until Step 6. **Not done:** status icons in the HUD, hotbar drag-assign, graves (arrive with death rules).
 
 ### Step 6: Character and Crafting tabs  [ ]
 - Character: stats, derived numbers, unspent stat points from potions, equipped summary.

@@ -7,6 +7,7 @@ export function updateDrops(game, dt) {
   for (let i = list.length - 1; i >= 0; i--) {
     const d = list[i], d2 = dist2(d.x, d.y, p.x, p.y);
     d.life -= dt;
+    if (d.held) { if (d2 > 70 * 70) d.held = 0; else continue; } // dropped by you: ignored until you step away
     if (d2 < mg * mg) {
       const dd = Math.sqrt(d2) || 1, sp = 340;
       d.x += ((p.x - d.x) / dd) * sp * dt; d.y += ((p.y - d.y) / dd) * sp * dt;

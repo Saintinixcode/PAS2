@@ -63,3 +63,6 @@ Dashboard: import the repo, framework preset "Other", no build command. CLI: run
 
 ## Step 4: grid inventory (logic)
 Items occupy w x h cells in grids (pockets, plus belt/vest/backpack when equipped; containers nest). Weapons, armor and ammo are real items; the temporary **I** panel can equip and unequip. The popup UI with drag and drop is Step 5.
+
+## Step 5: inventory popup
+Tab/I opens the inventory. Drag items between grids and the paper doll, R rotates while dragging, shift-click quick moves, right-click for the menu. Crates open beside your pack. Keys 3-6 use quick slots.

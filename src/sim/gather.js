@@ -1,4 +1,5 @@
 import { T, TS } from '../tiles.js';
+import { openLoot, rollCrate } from './invops.js';
 import { dist2 } from './constants.js';
 
 // ---------- harvesting / looting ----------
@@ -34,8 +35,8 @@ export function updateHarvest(game, dt) {
   if (h.kind === 'crate') {
     game.world.loot(h.c);
     const cx = (h.c.x + 0.5) * TS, cy = (h.c.y + 0.5) * TS;
-    const n = game.dropLoot(game.crateLoot, cx, cy, game.world.tier(h.c.x, h.c.y), 120, 18);
-    game.say(n ? 'Crate looted.' : 'The crate is empty.', 'good');
+    const rolled = rollCrate(game, game.crateLoot, game.world.tier(h.c.x, h.c.y));
+    if (rolled.length) openLoot(game, 'Crate', rolled); else game.say('The crate is empty.', 'warn');
   } else if (h.t === T.TREE) {
     game.world.set(h.x, h.y, T.STUMP); r.wood += 2 + ((game.rng() * 2) | 0);
   } else {
