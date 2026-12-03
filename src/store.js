@@ -112,11 +112,11 @@ function v1ToBundle(old) {
   for (const [idx, t] of world.mod) chunks[idx] = rle(t);
   return { v: 2, chunks, save: buildSave(world, player, time, stats, old.meta && old.meta.name) };
 }
-export function buildSave(world, player, time, stats, name) {
+export function buildSave(world, player, time, stats, name, drops) {
   return {
     v: 2,
     meta: { name: name || world.name, kind: world.kind, seed: world.seed, day: time.day, level: player.level, kills: stats.kills || 0, nests: world.deadNests.size, nestTotal: world.nestTotal, savedAt: Date.now() },
-    world: world.exportState(), player, time, stats,
+    world: world.exportState(), player, time, stats, drops: drops || [],
   };
 }
 async function migrateLegacy(a) {

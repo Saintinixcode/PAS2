@@ -4,8 +4,9 @@ import { getTables } from '../core/data.js';
 import { FLAG_USABLE, FLAG_RESOURCE } from '../core/items.js';
 import { itemName } from './loot.js';
 
-import { invAdd, invCount, invTake, invCanFit, grids } from './equipment.js';
-import { makeEntry } from './inventory.js';
+import { invAdd, invCount, invTake, invCanFit, grids, invEntries } from './equipment.js';
+import { makeEntry, remove } from './inventory.js';
+import { T as TILE } from '../tiles.js';
 import { giveEntry } from './invops.js';
 export const bagCount = (game, it) => invCount(game.p.inv, it);
 export const bagTake = (game, it, n) => invTake(game.p.inv, it, n);
@@ -67,14 +68,46 @@ export function useItem(game, it) {
   return msg;
 }
 
-export function canCraft(game, r) { return r.in.every(([it, n]) => bagCount(game, it) >= n); }
+const STATION_TILE = { workbench: TILE.WORKBENCH };
+// What counts as "have" for crafting: resource items live in the counters, loaded containers cannot be consumed.
+export function have(game, it) {
+  const T = getTables().items;
+  if (T.flags[it] & FLAG_RESOURCE) return game.p.res[T.ids[it]] || 0;
+  if (!T.raw[it].container) return bagCount(game, it);
+  let n = 0; for (const e of invEntries(game.p.inv)) if (e.it === it && !(e.grid && e.grid.entries.length)) n += e.n; return n;
+}
+function consume(game, it, n) {
+  const T = getTables().items;
+  if (T.flags[it] & FLAG_RESOURCE) { game.p.res[T.ids[it]] -= n; return; }
+  if (!T.raw[it].container) { bagTake(game, it, n); return; }
+  for (const e of invEntries(game.p.inv)) if (n > 0 && e.it === it && !(e.grid && e.grid.entries.length)) { remove(e.parent, e); n--; }
+}
+export function stationNear(game, station) {
+  const w = game.world, tx = Math.floor(game.p.x / 32), ty = Math.floor(game.p.y / 32), want = STATION_TILE[station];
+  for (let y = ty - 5; y <= ty + 5; y++) for (let x = tx - 5; x <= tx + 5; x++) if (w.get(x, y) === want) return true;
+  return false;
+}
+// why a recipe cannot be made right now (or null): 'station' | 'ingredients' | 'room'
+export function craftBlock(game, r) {
+  if (r.station && !stationNear(game, r.station)) return 'station';
+  if (!r.in.every(([it, n]) => have(game, it) >= n)) return 'ingredients';
+  return null;
+}
+export const canCraft = (game, r) => craftBlock(game, r) === null;
 export function craft(game, recipeId) {
   const r = getTables().recipes.find((x) => x.id === recipeId);
   if (!r) return false;
-  if (!canCraft(game, r)) { game.say('Missing ingredients.'); return false; }
-  for (const [it, n] of r.in) bagTake(game, it, n);
-  bagAdd(game, r.out, r.n);
-  game.say(`Crafted ${r.n > 1 ? r.n + ' ' : ''}${getTables().items.name[r.out]}.`, 'good');
+  const block = craftBlock(game, r), name = getTables().items.name[r.out];
+  if (block === 'station') { game.say(`You need a ${r.station} nearby.`, 'warn'); return false; }
+  if (block) { game.say('Missing ingredients.', 'warn'); return false; }
+  for (const [it, n] of r.in) consume(game, it, n);
+  const left = invAdd(game.p.inv, r.out, r.n);
+  if (left > 0) { // no room even after freeing the ingredients: undo everything
+    invTake(game.p.inv, r.out, r.n - left);
+    for (const [it, n] of r.in) { const T = getTables().items; if (T.flags[it] & FLAG_RESOURCE) game.p.res[T.ids[it]] += n; else invAdd(game.p.inv, it, n); }
+    game.say(`No room for ${name}. Free some space first.`, 'warn'); return false;
+  }
+  game.say(`Crafted ${r.n > 1 ? r.n + ' ' : ''}${name}.`, 'good');
   return true;
 }
 

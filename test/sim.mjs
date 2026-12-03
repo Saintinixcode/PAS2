@@ -1003,4 +1003,59 @@ const OPS = await import('../src/sim/invops.js');
   ok('loose bags: open, fill, drop and re-take with contents, saved');
 }
 
+
+// =====================================================================================
+// Step 6: crafting (stations, categories, resources, upgrades), saved ground items
+// =====================================================================================
+{ // ---- recipe data is sane ----
+  const R = getTables().recipes, I = getTables().items; const { RECIPE_TABS, validateRecipes } = await import('../src/core/items.js');
+  assert.ok(R.length >= 20); for (const r of R) { assert.ok(RECIPE_TABS.includes(r.tab), r.id); assert.ok(r.in.length >= 1); }
+  for (const id of ['satchel', 'backpack', 'hikers_pack', 'expedition_pack', 'belt_pouch', 'utility_belt', 'tactical_vest', 'plate_carrier']) assert.ok(R.some((r) => r.out === iid(id) && r.station === 'workbench'), id + ' is a workbench recipe');
+  assert.ok(R.find((r) => r.id === 'hikers_pack').in.some(([it]) => it === iid('backpack')), 'upgrades consume the previous tier');
+  const raw = getData().recipes; const bad = (m) => { const d = JSON.parse(JSON.stringify(raw)); m(d); return d; };
+  assert.throws(() => validateRecipes(bad((d) => { d.recipes[0].tab = 'magic'; }), I), /tab must be/); assert.throws(() => validateRecipes(bad((d) => { d.recipes[0].station = 'forge'; }), I), /station must be/);
+  assert.throws(() => validateRecipes(bad((d) => { d.recipes.push({ ...d.recipes[0] }); }), I), /duplicate/);
+  ok('recipes: categories, workbench gear recipes, upgrade chains, validation');
+}
+
+{ // ---- crafting rules: stations, resources as ingredients, loaded containers, room ----
+  const { T: TT, BUILDS } = await import('../src/tiles.js');
+  const g = mk(5), w = g.world; g.equipEntry(INV.makeEntry(iid('backpack')));
+  g.give('leather', 8); g.give('cloth', 6); g.give('bolts', 4); g.give('glue', 2);
+  assert.equal(g.craft('backpack'), false, 'no workbench: refused'); assert.equal(bagCount(g, iid('leather')), 8, 'nothing consumed');
+  assert.ok(g.events.some((e) => e.type === 'msg' && /workbench/.test(e.text)));
+  g.p.res.wood = 20; g.p.res.scrap = 20; g.build = BUILDS.findIndex((b) => b.id === TT.WORKBENCH) + 1; const bx = Math.floor(g.p.x / TS) + 2, by = Math.floor(g.p.y / TS);
+  assert.ok(g.placeBuild(bx, by)); assert.equal(g.p.res.wood, 8, 'workbench costs 12 wood'); assert.ok(w.solidAt(bx, by));
+  assert.ok(g.craft('backpack')); assert.equal(bagCount(g, iid('backpack')), 1); assert.equal(bagCount(g, iid('leather')), 0);
+  // out of reach again
+  g.p.x += 32 * 12; assert.equal(g.craft('satchel'), false); g.p.x -= 32 * 12;
+  // upgrade chain: only an EMPTY carried backpack can be consumed
+  g.give('wire', 4); g.give('brackets', 4); g.give('super_glue', 1); g.give('leather', 6);
+  const carried = ents(g, iid('backpack'))[0]; INV.addTo(carried.grid, iid('bandage'), 2);
+  assert.equal(g.craft('hikers_pack'), false, 'a loaded backpack is not consumed (your bandages would vanish)'); assert.equal(INV.countIn(carried.grid, iid('bandage')), 2);
+  INV.takeFrom(carried.grid, iid('bandage'), 2); assert.ok(g.craft('hikers_pack')); assert.equal(bagCount(g, iid('backpack')), 0); assert.equal(bagCount(g, iid('hikers_pack')), 1);
+  // resources count as ingredients and are spent from the counters
+  g.p.res.scrap = 12; assert.ok(g.craft('scrap_rounds_hand')); assert.equal(g.p.res.scrap, 7); assert.equal(rounds(g), 53);
+  g.p.res.scrap = 3; assert.equal(g.craft('scrap_rounds_hand'), false);
+  // no room: everything is rolled back
+  const fill = iid('rotten_flesh'); while (EQ.invAdd(g.p.inv, fill, 30) === 0); g.p.res.scrap = 20; const before = rounds(g);
+  const f2 = ents(g, iid('scrap_rounds')); for (const e of f2) e.n = 60; // no partial stack to top up
+  assert.equal(g.craft('scrap_rounds_hand'), false, 'full pack refuses'); assert.equal(g.p.res.scrap, 20, 'scrap refunded'); assert.equal(rounds(g), f2.length * 60);
+  assert.ok(g.events.some((e) => e.type === 'msg' && /No room/.test(e.text)));
+  ok('crafting: workbench range, empty-container rule, resource ingredients, no-room rollback');
+}
+
+{ // ---- ground items are saved with the game ----
+  const g = mk(); g.drops.length = 0; const p = g.p;
+  const bag = INV.makeEntry(iid('lootbag')); INV.addTo(bag.grid, iid('bandage'), 3);
+  g.drops.push({ x: p.x + 40, y: p.y, it: iid('katana'), n: 1, aff: [0], life: 200, held: 1 }, { x: p.x - 60, y: p.y + 10, it: iid('lootbag'), n: 1, life: 3600, held: 1, grid: bag.grid }, { x: p.x, y: p.y + 60, it: iid('rotten_flesh'), n: 7, life: 90 });
+  const json = JSON.parse(JSON.stringify(g.toSave('d'))); assert.equal(json.drops.length, 3);
+  const g2 = Game.fromSave({ data: json, chunks: new Map() }); assert.equal(g2.drops.length, 3);
+  const k = g2.drops.find((d) => d.it === iid('katana')); assert.deepEqual(k.aff, [0]); assert.ok(k.held); assert.equal(Math.round(k.life), 200);
+  const lb = g2.drops.find((d) => d.it === iid('lootbag')); assert.equal(INV.countIn(lb.grid, iid('bandage')), 3, 'a dropped bag keeps its contents across a save'); assert.ok(g2.takeDrop(lb)); assert.equal(INV.countIn(ents(g2, iid('lootbag'))[0].grid, iid('bandage')), 3);
+  const old = JSON.parse(JSON.stringify(json)); delete old.drops; assert.deepEqual(Game.fromSave({ data: old, chunks: new Map() }).drops, [], 'old saves have no ground items');
+  g.drops.push({ x: 0, y: 0, it: iid('katana'), n: 1, life: 0.5 }); assert.equal(g.saveDrops().length, 3, 'expired items are not saved');
+  ok('ground items persist (including loaded bags); old saves load');
+}
+
 console.log(`\n${passed} checks passed`);

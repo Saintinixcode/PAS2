@@ -254,6 +254,8 @@ export class Renderer {
         case T.LOCKER: ctx.fillStyle = '#3c4854'; ctx.fillRect(px + 4, py + 2, 24, 28); ctx.fillStyle = '#5b6a78'; ctx.fillRect(px + 5, py + 3, 10, 26); ctx.fillRect(px + 17, py + 3, 10, 26);
           ctx.fillStyle = '#2a323b'; ctx.fillRect(px + 12, py + 14, 2, 5); ctx.fillRect(px + 18, py + 14, 2, 5); break;
         case T.TORCH: ctx.fillStyle = '#4a3322'; ctx.fillRect(px + 14, py + 12, 4, 17); ctx.fillStyle = '#e8892e'; ctx.beginPath(); ctx.arc(px + 16, py + 10, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(px + 16, py + 9, 2.5, 0, 7); ctx.fill(); break;
+        case T.WORKBENCH: ctx.fillStyle = '#4a3322'; ctx.fillRect(px + 3, py + 8, 3, 20); ctx.fillRect(px + 26, py + 8, 3, 20); ctx.fillStyle = '#8a6a44'; ctx.fillRect(px + 1, py + 6, 30, 8); ctx.fillStyle = '#a8845a'; ctx.fillRect(px + 1, py + 6, 30, 3);
+          ctx.fillStyle = '#9aa0b4'; ctx.fillRect(px + 8, py + 2, 3, 7); ctx.fillStyle = '#7a4a2a'; ctx.fillRect(px + 17, py + 3, 8, 4); break;
         case T.PLANKS: ctx.fillStyle = '#6a4e30'; for (let k = 0; k < 4; k++) ctx.fillRect(px, py + k * 8 + 7, TS, 1); ctx.fillRect(px + 10, py, 1, 8); ctx.fillRect(px + 22, py + 16, 1, 8); break;
         case T.BEACON: ctx.fillStyle = '#34343c'; ctx.fillRect(px + 6, py + 20, 20, 8); break; // the glow is animated on top
       }

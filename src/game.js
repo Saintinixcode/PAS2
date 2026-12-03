@@ -17,7 +17,7 @@ import * as loot from './sim/loot.js';
 import * as use from './sim/use.js';
 import * as equipment from './sim/equipment.js';
 import * as invops from './sim/invops.js';
-import { makeEntry } from './sim/inventory.js';
+import { makeEntry, serialize as serializeGrid, deserialize } from './sim/inventory.js';
 
 export { DAY_LEN, NIGHT_START } from './sim/constants.js';
 export { UPGRADES } from './sim/upgrades.js';
@@ -73,7 +73,13 @@ export class Game {
 
   toSave(name) {
     const p = this.p;
-    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, mag: p.mag, weapon: p.weapon, inv: equipment.serializeInv(p.inv), hot: p.hot.map((i) => (i >= 0 ? getTables().items.ids[i] : '')), pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore }, this.time, this.stats, name);
+    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, mag: p.mag, weapon: p.weapon, inv: equipment.serializeInv(p.inv), hot: p.hot.map((i) => (i >= 0 ? getTables().items.ids[i] : '')), pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore }, this.time, this.stats, name, this.saveDrops());
+  }
+
+  // Loot on the ground is part of the world: dropped bags, spilled crates and unclaimed drops survive a reload.
+  saveDrops() {
+    const ids = getTables().items.ids;
+    return this.drops.filter((d) => d.life > 1).slice(-400).map((d) => { const o = { i: ids[d.it], n: d.n, x: Math.round(d.x), y: Math.round(d.y), life: Math.round(d.life) }; if (d.aff) o.a = d.aff; if (d.held) o.held = 1; if (d.grid) o.g = serializeGrid(d.grid); return o; });
   }
 
   loadSaved(d) {
@@ -84,6 +90,7 @@ export class Game {
     this.build = d.player.build || 0;
     if (this.build) this.lastBuild = this.build;
     this.time = { ...d.time }; this.stats = { ...this.stats, ...d.stats };
+    this.drops = (d.drops || []).filter((o) => ix[o.i] !== undefined).map((o) => ({ x: o.x, y: o.y, it: ix[o.i], n: o.n, aff: o.a, life: o.life, held: o.held || 0, grid: o.g ? deserialize(o.g) : undefined }));
   }
 
   // Saves before Step 4 had a flat bag, a gear list and an ammo counter: put them into real grids.

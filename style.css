@@ -87,3 +87,11 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color:
 #ctx { position: fixed; z-index: 70; background: #14161e; border: 1px solid #454b60; border-radius: 6px; padding: 4px; display: flex; flex-direction: column; min-width: 130px; pointer-events: auto; }
 #ctx button { text-align: left; border: 0; background: transparent; padding: 5px 10px; font-size: 12px; } #ctx button:hover { background: #262b39; }
 .drow { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 3px 0; align-items: center; } .drow button { padding: 2px 10px; }
+
+.chips { display: flex; gap: 4px; flex-wrap: wrap; } .chips button { padding: 3px 10px; font-size: 12px; } .chips button.on { border-color: #5ad0ff; color: #5ad0ff; }
+.rec { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid #1c1f29; } .rec.off .rm b { opacity: .7; }
+.rec .rg { width: 36px; height: 36px; flex: none; border: 1px solid; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.rec .rm { flex: 1; font-size: 13px; } .rec button { padding: 3px 12px; } .rec button:disabled { opacity: .4; cursor: not-allowed; } .dim { color: #8a8fa3; }
+.attr { margin-bottom: 6px; } .an { display: flex; justify-content: space-between; font-size: 13px; } .av { font-size: 16px; color: #5ad0ff; }
+.ab { height: 5px; background: #1a1c24; border-radius: 3px; overflow: hidden; margin: 2px 0; } .ab i { display: block; height: 100%; background: #b06cff; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 12px; } .kv span { color: #8a8fa3; } .kv b { font-weight: normal; text-align: right; }

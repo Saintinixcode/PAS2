@@ -6,7 +6,7 @@ import { itemName } from '../sim/loot.js';
 import { canPlace, stacksWith, move, split, dims, owns } from '../sim/inventory.js';
 import { grids, slotsFor } from '../sim/equipment.js';
 import { slotOf, unequipTo, HOT_SLOTS, nearbyDrops } from '../sim/invops.js';
-import { canCraft, bagCount } from '../sim/use.js';
+import { craftBlock, have, stationNear } from '../sim/use.js';
 
 const CS = 32; // cell size in px
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,7 +14,7 @@ const SLOT_LABEL = { weapon1: 'Weapon 1', weapon2: 'Weapon 2', head: 'Head', bod
 const STAT_LABEL = { armor: 'Armor', maxHp: 'Max HP', speedPct: 'Speed %', damagePct: 'Damage %', magPct: 'Magazine %', luck: 'Luck', str: 'STR', agi: 'AGI', end: 'END', per: 'PER', wit: 'WIT', meleePct: 'Melee %', rangePct: 'Range %', reloadPct: 'Reload %', xpPct: 'XP %', magnetPct: 'Pickup range %', acidResistPct: 'Acid resist %', armorPct: 'Armor %', knockPct: 'Knockback %' };
 
 export function createInventoryUI({ root, getGame, toast, onToggle }) {
-  const st = { open: false, tab: 'gear', drag: null, refs: [], gridRefs: [] };
+  const st = { open: false, tab: 'gear', craftTab: 'all', drag: null, refs: [], gridRefs: [] };
   root.innerHTML = '<div class="invpanel" id="invp"></div><div id="sidecol"><div class="sidepanel hidden" id="lootp"></div><div class="sidepanel" id="nearp"></div></div><div id="tip" class="hidden"></div><div id="ctx" class="hidden"></div>';
   const P = root.querySelector('#invp'), L = root.querySelector('#lootp'), N = root.querySelector('#nearp'), tip = root.querySelector('#tip'), ctx = root.querySelector('#ctx');
 
@@ -55,13 +55,38 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     for (const s of ['belt', 'vest', 'backpack']) if (inv.equip[s] && inv.equip[s].grid) h += gridHtml(inv.equip[s].grid, names[s]);
     return h;
   }
+  const TAB_LABEL = { all: 'All', potion: 'Potions', medical: 'Medical', ammo: 'Ammo', gear: 'Gear' };
   function craftHtml(game) {
-    const I = T(), R = getTables().recipes; let h = '<div class="gt">Crafting (temporary until Step 6)</div>';
+    const I = T(), R = getTables().recipes, bench = stationNear(game, 'workbench');
+    let h = `<div class="chips">${Object.keys(TAB_LABEL).map((k) => `<button data-ctab="${k}" class="${st.craftTab === k ? 'on' : ''}">${TAB_LABEL[k]}</button>`).join('')}</div>`;
+    h += `<div class="hint">${bench ? 'Workbench in reach.' : 'No workbench nearby: build one (B) to make gear.'}</div>`;
     R.forEach((r, i) => {
-      const need = r.in.map(([it, n]) => `<span style="color:${bagCount(game, it) >= n ? '#9d9' : '#d99'}">${esc(I.name[it])} ${bagCount(game, it)}/${n}</span>`).join(', ');
-      h += `<div class="drow"><span>${esc(I.name[r.out])}${r.n > 1 ? ' ×' + r.n : ''}<br><small>${need}</small></span><button data-craft="${i}" ${canCraft(game, r) ? '' : 'disabled'}>Craft</button></div>`;
+      if (st.craftTab !== 'all' && r.tab !== st.craftTab) return;
+      const block = craftBlock(game, r), c = col(r.out);
+      const need = r.in.map(([it, n]) => { const got = have(game, it); return `<span style="color:${got >= n ? '#9d9' : '#d99'}">${esc(I.name[it])} ${got}/${n}</span>`; }).join(' · ');
+      const why = block === 'station' ? 'Needs a workbench' : block === 'ingredients' ? 'Missing ingredients' : '';
+      h += `<div class="rec ${block ? 'off' : ''}"><div class="rg" style="border-color:${c};background:${c}26">${esc(I.glyph[r.out])}</div><div class="rm"><b style="color:${c}">${esc(I.name[r.out])}${r.n > 1 ? ' ×' + r.n : ''}</b>${r.station ? ' <small class="dim">[workbench]</small>' : ''}<br><small>${need}</small></div><button data-craft="${i}" ${block ? 'disabled' : ''} title="${why}">Craft</button></div>`;
     });
     return h;
+  }
+  function charHtml(game) {
+    const cfg = getTables().stats, s = game.s, p = game.p, f = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d, pct = (m) => (m >= 1 ? '+' : '') + f((m - 1) * 100, 0) + '%';
+    let h = `<div class="statline"><b>Level ${p.level}</b> · XP ${Math.floor(p.xp)}/${Math.floor(game.xpNeeded())} · Day ${game.time.day} · ${game.stats.kills} kills</div>`;
+    h += '<div class="gt">Attributes</div>';
+    for (const a of cfg.attrs) {
+      const pts = p.pts[a] || 0, total = s.attr[a], gear = total - cfg.base - pts, eff = Object.entries(cfg.perPoint[a]).map(([k, v]) => `${v > 0 ? '+' : ''}${v}${cfg.text[k] || k}`).join(', ');
+      h += `<div class="attr"><div class="an"><b>${esc(cfg.names[a])}</b><span class="av">${total}</span></div><div class="ab"><i style="width:${100 * pts / cfg.potionCap}%"></i></div><small class="dim">base ${cfg.base} + ${pts}/${cfg.potionCap} potions${gear ? ` ${gear > 0 ? '+' : ''}${gear} gear` : ''} · per point ${esc(eff)}</small></div>`;
+    }
+    h += '<div class="gt">Derived</div><div class="kv">';
+    const row = (k, v) => { h += `<span>${k}</span><b>${v}</b>`; };
+    row('Max HP', f(s.maxHp, 0)); row('Armor', `${f(s.armor)} (take ${Math.round(s.dmgTaken * 100)}% damage)`); row('Move speed', Math.round(s.speed));
+    row('Damage', pct(s.damage / 10)); row('Melee', pct(s.meleeMul)); row('Knockback', pct(s.knockMul)); row('Reload', pct(s.reloadMul)); row('Magazine', pct(s.magMul));
+    row('Range', pct(s.range / 300)); row('Pickup range', Math.round(s.magnet)); row('XP gain', pct(s.xpMul)); row('Luck', '+' + f(s.luck, 0) + '%'); row('Acid damage', Math.round(s.acidMul * 100) + '%');
+    h += '</div>';
+    if (p.buffs.length) { h += '<div class="gt">Active effects</div>'; for (const b of p.buffs) h += `<div class="drow"><span>${esc(STAT_LABEL[b.k] || b.k)} ${b.v > 0 ? '+' : ''}${b.v}</span><span class="dim">${Math.ceil(b.t)}s</span></div>`; }
+    h += '<div class="gt">Equipped</div><div class="kv">';
+    for (const sl of ['weapon1', 'weapon2', 'head', 'body', 'legs', 'hands', 'feet', 'accessory', 'vest', 'backpack', 'belt']) { const e = p.inv.equip[sl]; h += `<span>${SLOT_LABEL[sl]}</span><b style="color:${e ? col(e.it) : '#5d6377'}">${e ? esc(itemName(e.it, e.aff)) : 'empty'}</b>`; }
+    return h + '</div>';
   }
   // ground items within reach: wrappers look like entries so tooltips, menus and dragging share one code path
   function nearHtml(game) {
@@ -76,7 +101,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
   function render() {
     const game = getGame(); if (!game) return;
     st.refs = []; st.gridRefs = [];
-    P.innerHTML = `<div class="tabs"><button data-tab="gear" class="${st.tab === 'gear' ? 'on' : ''}">Gear</button><button data-tab="craft" class="${st.tab === 'craft' ? 'on' : ''}">Craft</button><span class="hint">Drag · R rotate · right-click menu · shift-click quick move · Tab/Esc close</span></div>` + (st.tab === 'gear' ? gearHtml(game) : craftHtml(game));
+    P.innerHTML = `<div class="tabs"><button data-tab="gear" class="${st.tab === 'gear' ? 'on' : ''}">Gear</button><button data-tab="char" class="${st.tab === 'char' ? 'on' : ''}">Character</button><button data-tab="craft" class="${st.tab === 'craft' ? 'on' : ''}">Crafting</button><span class="hint">Drag · R rotate · right-click menu · shift-click quick move · Tab/Esc close</span></div>` + (st.tab === 'gear' ? gearHtml(game) : st.tab === 'char' ? charHtml(game) : craftHtml(game));
     if (game.loot) {
       L.classList.remove('hidden');
       L.innerHTML = gridHtml(game.loot.grid, game.loot.title) + `<div class="row"><button data-takeall class="primary">Take all</button><button data-closeloot>Close</button></div>${game.loot.persistent ? '<div class="hint">Shift-click or drag items in and out. Contents stay here.</div>' : ''}`;
@@ -241,6 +266,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     const b = ev.target.closest('button'); if (!b) return; const game = getGame();
     if (b.dataset.o !== undefined) { const o = ctx._opts[+b.dataset.o]; closeMenu(); if (o) o[1](); render(); return; }
     if (b.dataset.tab) { st.tab = b.dataset.tab; render(); }
+    else if (b.dataset.ctab) { st.craftTab = b.dataset.ctab; render(); }
     else if (b.dataset.craft !== undefined) { game.craft(getTables().recipes[+b.dataset.craft].id); render(); }
     else if ('takeall' in b.dataset) { const n = game.takeAll(); if (!n && game.loot && game.loot.grid.entries.length) toast('No room for that.', 'warn'); if (game.loot && !game.loot.persistent && !game.loot.grid.entries.length) game.closeLoot(); render(); }
     else if ('takenear' in b.dataset) { if (!game.takeAllNearby()) toast('No room.', 'warn'); render(); }

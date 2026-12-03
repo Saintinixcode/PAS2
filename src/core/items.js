@@ -116,17 +116,21 @@ export function compileLoot(d, T) {
   return { tables, pools, poolList };
 }
 
+export const RECIPE_TABS = ['potion', 'medical', 'ammo', 'gear'], STATIONS = ['workbench'];
 export function validateRecipes(d, T) {
   const ids = new Set();
   for (const r of d.recipes) {
     if (ids.has(r.id)) fail(`recipes.json: duplicate recipe "${r.id}"`); ids.add(r.id);
     if (T.index[r.out] === undefined) fail(`recipes.json: "${r.id}" makes unknown item "${r.out}"`);
+    if (!RECIPE_TABS.includes(r.tab)) fail(`recipes.json: "${r.id}".tab must be one of ${RECIPE_TABS.join(', ')}`);
+    if (r.station !== undefined && !STATIONS.includes(r.station)) fail(`recipes.json: "${r.id}".station must be one of ${STATIONS.join(', ')}`);
+    if (r.in && r.in[r.out]) fail(`recipes.json: "${r.id}" needs its own product as an input`);
     if (!r.in || !Object.keys(r.in).length) fail(`recipes.json: "${r.id}" needs inputs`);
     for (const [k, v] of Object.entries(r.in)) { if (T.index[k] === undefined) fail(`recipes.json: "${r.id}" needs unknown item "${k}"`); if (!(v >= 1)) fail(`recipes.json: "${r.id}" needs a positive count of "${k}"`); }
   }
 }
 export function compileRecipes(d, T) {
-  return d.recipes.map((r) => ({ id: r.id, name: r.name, out: T.index[r.out], n: r.n || 1, in: Object.entries(r.in).map(([k, v]) => [T.index[k], v]) }));
+  return d.recipes.map((r) => ({ id: r.id, name: r.name, tab: r.tab, station: r.station || null, out: T.index[r.out], n: r.n || 1, in: Object.entries(r.in).map(([k, v]) => [T.index[k], v]) }));
 }
 
 export function validateAffixes(d, T) {

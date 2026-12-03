@@ -2,7 +2,7 @@
 
 Status key: [ ] todo · [~] in progress · [x] done. Update this file at the end of every step.
 
-**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-5 are done; next up is Step 6.
+**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-6 are done; next up is Step 7.
 
 ## Goals (from the brief)
 1. Much bigger map, **chunk-based**, only the area around the player is loaded or simulated.
@@ -112,9 +112,10 @@ Each step: small scope, ends with `npm test` green, an updated zip (or a commit 
 - HUD: hotbar of quick slots, ammo/mag counter, equipped weapon, simple status icons.
 - **Done notes:** `src/ui/inventory.js` (panel) + `src/sim/invops.js` (testable actions). Tab/I opens it; Esc/Tab closes. Drag between grids and the paper doll, drag outside the panel to drop, R rotates while dragging, shift-click quick move, double-click use/equip, right-click menu (use, equip, split, quick slot, drop). Crates open as an 8x5 grid beside yours (Take all; leftovers drop when you close). Hotbar keys 3-6 (item types, set from the right-click menu). Dropped items are ignored until you step away. A temporary Craft tab keeps the recipes usable until Step 6. **Not done:** status icons in the HUD, hotbar drag-assign, graves (arrive with death rules).
 
-### Step 6: Character and Crafting tabs  [ ]
+### Step 6: Character and Crafting tabs  [x]
 - Character: stats, derived numbers, unspent stat points from potions, equipped summary.
 - Crafting: recipes from `recipes.json` (potions, ammo, medical, barricade kits), shows ingredients you have, crafts into the grid, "can't fit" handling.
+- **Done notes:** the inventory popup now has Gear / Character / Crafting tabs. 25 recipes in four categories (potions, medical, ammo, gear); gear recipes need a **Workbench** (new build piece, within 5 tiles). Upgrade chains for packs, belts and vests (the lower tier must be carried and empty). Resources (wood/scrap/stone) can be ingredients. Full pack: the craft is rolled back with a message. Potion points apply immediately (no unspent points by design). Ground items are now saved with the game. **Not done:** barricade kits (no item yet), craft-multiple, recipe discovery.
 
 ### Step 7: Skills and Lore log tabs  [ ]
 - Skills: XP to skill points to small trees (e.g. Marksman, Scavenger, Builder, Alchemist), data-driven.
