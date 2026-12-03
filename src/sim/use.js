@@ -4,7 +4,9 @@ import { getTables } from '../core/data.js';
 import { FLAG_USABLE, FLAG_RESOURCE } from '../core/items.js';
 import { itemName } from './loot.js';
 
-import { invAdd, invCount, invTake, invCanFit } from './equipment.js';
+import { invAdd, invCount, invTake, invCanFit, grids } from './equipment.js';
+import { makeEntry } from './inventory.js';
+import { giveEntry } from './invops.js';
 export const bagCount = (game, it) => invCount(game.p.inv, it);
 export const bagTake = (game, it, n) => invTake(game.p.inv, it, n);
 // Add to the inventory; anything that does not fit lands on the ground at the player's feet.
@@ -19,7 +21,11 @@ export function bagAdd(game, it, n, aff) {
 export function pickup(game, d) {
   const T = getTables().items, p = game.p, id = T.ids[d.it];
   if (T.flags[d.it] & FLAG_RESOURCE) p.res[id] += d.n;
-  else {
+  else if (d.grid) { // a container dropped with its contents: it comes back whole
+    const e = makeEntry(d.it, 1, d.aff); e.grid = d.grid; d.grid.owner = e;
+    if (!giveEntry(grids(p.inv), e)) { if ((game.fullT || 0) <= 0) { game.say('Your pack is full.', 'warn'); game.fullT = 3; } return false; }
+    game.events.push({ type: 'pickup', it: d.it, n: 1 });
+  } else {
     const got = d.n, left = invAdd(p.inv, d.it, d.n, d.aff);
     if (left > 0) {
       d.n = left;

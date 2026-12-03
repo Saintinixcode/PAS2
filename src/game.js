@@ -26,8 +26,7 @@ export class Game {
   constructor(world, saved) {
     this.world = world;
     world.onStorageLost = (x, y, g) => { // contents (and anything inside carried containers) fall out around the tile
-      const spill = (grid) => { for (const e of grid.entries) { this.drops.push({ x: (x + 0.5) * 32 + (this.rng() - 0.5) * 20, y: (y + 0.5) * 32 + (this.rng() - 0.5) * 20, it: e.it, n: e.n, aff: e.aff, life: 300 }); if (e.grid) spill(e.grid); } };
-      spill(g);
+      for (const e of g.entries) invops.dropFor(this, e, e.n, (x + 0.5) * 32 + (this.rng() - 0.5) * 20, (y + 0.5) * 32 + (this.rng() - 0.5) * 20, 300, 0);
     };
     this.rng = Math.random;
     this.et = getTables().enemies;             // compiled enemy lookup tables
@@ -208,6 +207,12 @@ export class Game {
   dropToGround(...a) { return invops.dropToGround(this, ...a); }
   quickMove(...a) { const r = invops.quickMove(this, ...a); this.refreshAfterInv(); return r; }
   takeAll() { return invops.takeAll(this); }
+  nearbyDrops() { return invops.nearbyDrops(this); }
+  takeDrop(d) { return invops.takeDrop(this, d); }
+  takeAllNearby() { return invops.takeAllNearby(this); }
+  takeDropTo(...a) { return invops.takeDropTo(this, ...a); }
+  takeDropToSlot(...a) { return invops.takeDropToSlot(this, ...a); }
+  openBag(e) { return invops.openBag(this, e); }
   closeLoot() { invops.closeLoot(this); }
   assignHot(...a) { return invops.assignHot(this, ...a); }
   useHot(i) { return invops.useHot(this, i); }

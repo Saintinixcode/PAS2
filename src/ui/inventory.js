@@ -5,7 +5,7 @@ import { RARITY } from '../render.js';
 import { itemName } from '../sim/loot.js';
 import { canPlace, stacksWith, move, split, dims, owns } from '../sim/inventory.js';
 import { grids, slotsFor } from '../sim/equipment.js';
-import { slotOf, unequipTo, HOT_SLOTS } from '../sim/invops.js';
+import { slotOf, unequipTo, HOT_SLOTS, nearbyDrops } from '../sim/invops.js';
 import { canCraft, bagCount } from '../sim/use.js';
 
 const CS = 32; // cell size in px
@@ -15,8 +15,8 @@ const STAT_LABEL = { armor: 'Armor', maxHp: 'Max HP', speedPct: 'Speed %', damag
 
 export function createInventoryUI({ root, getGame, toast, onToggle }) {
   const st = { open: false, tab: 'gear', drag: null, refs: [], gridRefs: [] };
-  root.innerHTML = '<div class="invpanel" id="invp"></div><div class="invpanel hidden" id="lootp"></div><div id="tip" class="hidden"></div><div id="ctx" class="hidden"></div>';
-  const P = root.querySelector('#invp'), L = root.querySelector('#lootp'), tip = root.querySelector('#tip'), ctx = root.querySelector('#ctx');
+  root.innerHTML = '<div class="invpanel" id="invp"></div><div id="sidecol"><div class="sidepanel hidden" id="lootp"></div><div class="sidepanel" id="nearp"></div></div><div id="tip" class="hidden"></div><div id="ctx" class="hidden"></div>';
+  const P = root.querySelector('#invp'), L = root.querySelector('#lootp'), N = root.querySelector('#nearp'), tip = root.querySelector('#tip'), ctx = root.querySelector('#ctx');
 
   const T = () => getTables().items;
   const col = (it) => RARITY[T().rarity[it]] || '#ccc';
@@ -63,6 +63,16 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     });
     return h;
   }
+  // ground items within reach: wrappers look like entries so tooltips, menus and dragging share one code path
+  function nearHtml(game) {
+    const list = nearbyDrops(game), I = T(); let h = `<div class="gt">On the ground <small>${list.length}</small></div><div class="near">`;
+    for (const d of list) {
+      const w = { drop: d, it: d.it, n: d.n, aff: d.aff, grid: d.grid }, c = col(d.it), r = st.refs.push(w) - 1;
+      h += `<div class="it nt" data-r="${r}" title="" style="border-color:${c};background:${c}26"><span class="gl">${esc(I.glyph[d.it])}</span>${d.n > 1 ? `<span class="ct">${d.n}</span>` : ''}${d.grid && d.grid.entries.length ? '<span class="has">●</span>' : ''}</div>`;
+    }
+    if (!list.length) h += '<span class="hint">Nothing within reach. Drag items here to drop them.</span>';
+    return h + `</div>${list.length ? '<div class="row"><button data-takenear class="primary">Take all</button></div>' : ''}`;
+  }
   function render() {
     const game = getGame(); if (!game) return;
     st.refs = []; st.gridRefs = [];
@@ -71,6 +81,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
       L.classList.remove('hidden');
       L.innerHTML = gridHtml(game.loot.grid, game.loot.title) + `<div class="row"><button data-takeall class="primary">Take all</button><button data-closeloot>Close</button></div>${game.loot.persistent ? '<div class="hint">Shift-click or drag items in and out. Contents stay here.</div>' : ''}`;
     } else L.classList.add('hidden');
+    N.innerHTML = nearHtml(game);
     hideTip();
   }
 
@@ -97,15 +108,22 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
 
   // ---------- context menu ----------
   function menuFor(e, x, y) {
-    const game = getGame(), I = T(), slot = slotOf(game.p.inv, e), opts = [];
-    if (I.flags[e.it] & 8) opts.push(['Use', () => game.useItem(e.it)]);
-    if (slot) opts.push(['Unequip', () => { if (!game.unequipSlot(slot)) toast('No room in your pack.', 'warn'); }]);
-    else if (slotsFor(e.it).length) opts.push(['Equip', () => { if (!game.equipEntry(e)) toast('No room to swap.', 'warn'); }]);
-    if (!slot && game.loot) opts.push([e.parent === game.loot.grid ? 'Take' : 'Move to crate', () => { if (!game.quickMove(e)) toast('No room.', 'warn'); }]);
-    if (!slot && e.n > 1 && I.stack[e.it] > 1 && !e.aff) { opts.push(['Split half', () => { if (!split(e, Math.floor(e.n / 2))) toast('No room to split.', 'warn'); }]); opts.push(['Split 1', () => { if (!split(e, 1)) toast('No room to split.', 'warn'); }]); }
-    if (I.flags[e.it] & 8) for (let i = 0; i < HOT_SLOTS; i++) opts.push([`Quick slot ${i + 3}`, () => { game.assignHot(i, e.it); toast(`${I.name[e.it]} → key ${i + 3}`); }]);
-    if (!e.parent || e.parent !== (game.loot && game.loot.grid)) opts.push(['Drop', () => game.dropToGround(e)]);
-    if (e.n > 1 && !slot) opts.push(['Drop 1', () => game.dropToGround(e, 1)]);
+    const game = getGame(), I = T(), opts = [];
+    if (e.drop) { // an item on the ground
+      opts.push(['Take', () => { if (!game.takeDrop(e.drop)) toast('No room.', 'warn'); }]);
+      if (slotsFor(e.it).length) opts.push(['Take and equip', () => { if (!game.takeDropToSlot(e.drop, slotsFor(e.it)[0])) toast('Cannot equip that now.', 'warn'); }]);
+    } else {
+      const slot = slotOf(game.p.inv, e), loose = I.raw[e.it].container && I.raw[e.it].container.loose;
+      if (e.grid && loose) opts.push(['Open', () => game.openBag(e)]);
+      if (I.flags[e.it] & 8) opts.push(['Use', () => game.useItem(e.it)]);
+      if (slot) opts.push(['Unequip', () => { if (!game.unequipSlot(slot)) toast('No room in your pack.', 'warn'); }]);
+      else if (slotsFor(e.it).length) opts.push(['Equip', () => { if (!game.equipEntry(e)) toast('No room to swap.', 'warn'); }]);
+      if (!slot && game.loot) opts.push([e.parent === game.loot.grid ? 'Take' : 'Move to ' + game.loot.title.toLowerCase(), () => { if (!game.quickMove(e)) toast('No room.', 'warn'); }]);
+      if (!slot && e.n > 1 && I.stack[e.it] > 1 && !e.aff) { opts.push(['Split half', () => { if (!split(e, Math.floor(e.n / 2))) toast('No room to split.', 'warn'); }]); opts.push(['Split 1', () => { if (!split(e, 1)) toast('No room to split.', 'warn'); }]); }
+      if (I.flags[e.it] & 8) for (let i = 0; i < HOT_SLOTS; i++) opts.push([`Quick slot ${i + 3}`, () => { game.assignHot(i, e.it); toast(`${I.name[e.it]} → key ${i + 3}`); }]);
+      if (!e.parent || e.parent !== (game.loot && game.loot.grid) || game.loot.persistent) opts.push(['Drop', () => game.dropToGround(e)]);
+      if (e.n > 1 && !slot) opts.push(['Drop 1', () => game.dropToGround(e, 1)]);
+    }
     ctx.innerHTML = opts.map(([t], i) => `<button data-o="${i}">${esc(t)}</button>`).join('');
     ctx.classList.remove('hidden'); ctx.style.left = Math.min(x, innerWidth - 140) + 'px'; ctx.style.top = Math.min(y, innerHeight - opts.length * 34 - 8) + 'px';
     ctx._opts = opts;
@@ -123,7 +141,8 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
       return { kind: 'grid', g, x: Math.max(0, Math.min(g.w - w, x)), y: Math.max(0, Math.min(g.h - h, y)), el: ge };
     }
     if (se) return { kind: 'slot', s: se.dataset.s, el: se };
-    if (el.closest('.invpanel') || el.closest('#ctx')) return null;
+    if (el.closest('#nearp')) return { kind: 'out' };   // the ground section is where things get dropped
+    if (el.closest('.invpanel') || el.closest('.sidepanel') || el.closest('#ctx')) return null;
     return { kind: 'out' };
   }
   function validDrop(t) {
@@ -147,7 +166,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     const r = srcEl.getBoundingClientRect(), ghost = srcEl.cloneNode(true);
     ghost.classList.add('ghost'); ghost.style.cssText = `position:fixed;width:${r.width}px;height:${r.height}px;left:${r.left}px;top:${r.top}px;pointer-events:none;z-index:50;opacity:.9`;
     root.appendChild(ghost); srcEl.classList.add('dim');
-    st.drag = { entry, ghost, ox: ev.clientX - r.left, oy: ev.clientY - r.top, rot: entry.rot, w0: r.width, h0: r.height, srcEl, hover: null };
+    st.drag = { entry, ghost, ox: ev.clientX - r.left, oy: ev.clientY - r.top, rot: entry.rot || 0, w0: r.width, h0: r.height, srcEl, hover: null };
     hideTip();
   }
   function rotateDrag() {
@@ -164,6 +183,10 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     const game = getGame(), e = d.entry, inv = game.p.inv, t = dropTarget(ev), ok = validDrop(t), from = slotOf(inv, e);
     st.drag = null;
     if (t && !ok) toast(t.kind === 'slot' ? `That does not go in ${SLOT_LABEL[t.s]}.` : 'It does not fit there.', 'warn');
+    else if (ok && e.drop) { // from the ground
+      if (t.kind === 'grid') { if (!game.takeDropTo(e.drop, t.g, t.x, t.y, d.rot)) toast('No room there.', 'warn'); }
+      else if (t.kind === 'slot') { if (!game.takeDropToSlot(e.drop, t.s)) toast('Cannot equip that now.', 'warn'); }
+    }
     else if (ok && t.kind === 'out') game.dropToGround(e);
     else if (ok && t.kind === 'slot') {
       if (from && from !== t.s) { const other = inv.equip[t.s]; inv.equip[t.s] = e; if (other) inv.equip[from] = other; else delete inv.equip[from]; game.refreshAfterInv(); }
@@ -181,7 +204,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     if (!ev.target.closest('#ctx')) closeMenu();
     const it = ev.target.closest('.it'); if (!it || ev.button !== 0) return;
     const e = st.refs[+it.dataset.r]; if (!e) return;
-    if (ev.shiftKey) { const game = getGame(); if (!game.quickMove(e)) toast('No room.', 'warn'); render(); return; }
+    if (ev.shiftKey) { const game = getGame(); if (!(e.drop ? game.takeDrop(e.drop) : game.quickMove(e))) toast('No room.', 'warn'); render(); return; }
     st.press = { e, it, x: ev.clientX, y: ev.clientY };
     ev.preventDefault();
   });
@@ -205,7 +228,8 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
   root.addEventListener('dblclick', (ev) => {
     const it = ev.target.closest('.it'); if (!it) return; const e = st.refs[+it.dataset.r]; if (!e) return;
     const game = getGame(), I = T();
-    if (I.flags[e.it] & 8) game.useItem(e.it); else if (slotOf(game.p.inv, e)) game.unequipSlot(slotOf(game.p.inv, e)); else if (slotsFor(e.it).length) game.equipEntry(e);
+    if (e.drop) { if (!game.takeDrop(e.drop)) toast('No room.', 'warn'); } else if (e.grid && I.raw[e.it].container.loose) game.openBag(e);
+    else if (I.flags[e.it] & 8) game.useItem(e.it); else if (slotOf(game.p.inv, e)) game.unequipSlot(slotOf(game.p.inv, e)); else if (slotsFor(e.it).length) game.equipEntry(e);
     render();
   });
   root.addEventListener('contextmenu', (ev) => {
@@ -219,6 +243,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     if (b.dataset.tab) { st.tab = b.dataset.tab; render(); }
     else if (b.dataset.craft !== undefined) { game.craft(getTables().recipes[+b.dataset.craft].id); render(); }
     else if ('takeall' in b.dataset) { const n = game.takeAll(); if (!n && game.loot && game.loot.grid.entries.length) toast('No room for that.', 'warn'); if (game.loot && !game.loot.persistent && !game.loot.grid.entries.length) game.closeLoot(); render(); }
+    else if ('takenear' in b.dataset) { if (!game.takeAllNearby()) toast('No room.', 'warn'); render(); }
     else if ('closeloot' in b.dataset) { game.closeLoot(); render(); }
   });
   window.addEventListener('keydown', (ev) => {

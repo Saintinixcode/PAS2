@@ -63,7 +63,11 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color:
 /* inventory popup */
 #invroot { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
 .invpanel { position: fixed; top: 10px; bottom: 10px; right: 10px; width: min(500px, 46vw); background: rgba(16,18,25,.96); border: 1px solid #2c2f3a; border-radius: 10px; padding: 12px; overflow-y: auto; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
-#lootp { right: calc(min(500px, 46vw) + 20px); width: auto; bottom: auto; min-width: 230px; }
+#sidecol { position: fixed; top: 10px; bottom: 10px; right: calc(min(500px, 46vw) + 20px); display: flex; flex-direction: column; gap: 10px; pointer-events: none; align-items: flex-end; }
+.sidepanel { background: rgba(16,18,25,.96); border: 1px solid #2c2f3a; border-radius: 10px; padding: 12px; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; min-width: 230px; max-width: 300px; overflow-y: auto; }
+#nearp .near { display: flex; flex-wrap: wrap; gap: 4px; max-width: 280px; min-height: 40px; }
+.it.nt { position: relative; width: 40px; height: 40px; flex: none; }
+.hint { font-size: 10px; color: #6d7388; }
 .tabs { display: flex; gap: 6px; align-items: center; } .tabs button { padding: 4px 12px; } .tabs button.on { border-color: #5ad0ff; color: #5ad0ff; }
 .tabs .hint { font-size: 10px; color: #6d7388; margin-left: auto; text-align: right; max-width: 220px; }
 .gt { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #8a8fa3; margin-top: 4px; } .gt small { color: #5d6377; }

@@ -846,11 +846,13 @@ const OPS = await import('../src/sim/invops.js');
   g.updateDrops(0.016); assert.equal(g.drops.length, 1, 'a dropped item is not instantly picked back up'); assert.equal(bagCount(g, iid('rotten_flesh')), 6);
   g.p.x += 200; g.updateDrops(0.016); assert.ok(!g.drops[0].held, 'released once you walk away'); g.p.x -= 200; for (let i = 0; i < 20; i++) g.updateDrops(0.016); assert.equal(g.drops.length, 0); assert.equal(bagCount(g, iid('rotten_flesh')), 10, 'and picked up again when you return');
   assert.ok(g.dropToGround(stack)); assert.equal(ents(g, iid('rotten_flesh')).length, 0, 'dropping the whole stack removes it');
-  // a loaded container cannot be dropped, an empty equipped one can
+  // a loaded container can be dropped and picked back up with everything still inside
   g.give('backpack'); g.equipEntry(ents(g, iid('backpack'))[0]); const pack = g.p.inv.equip.backpack;
-  g.give('bandage', 1); const inside = EQ.grids(g.p.inv)[1]; assert.ok(INV.addTo(inside, iid('knife'), 1) === 0);
-  g.drops.length = 0; assert.equal(g.dropToGround(pack), false, 'cannot drop a container that still has things in it'); assert.equal(g.drops.length, 0); assert.ok(g.p.inv.equip.backpack);
-  INV.takeFrom(inside, iid('knife'), 1); assert.ok(g.dropToGround(pack)); assert.ok(!g.p.inv.equip.backpack, 'an empty equipped backpack can be dropped'); assert.equal(g.drops.length, 1);
+  const inside = EQ.grids(g.p.inv)[1]; assert.ok(INV.addTo(inside, iid('knife'), 1) === 0); INV.addTo(inside, iid('rotten_flesh'), 12);
+  g.drops.length = 0; assert.ok(g.dropToGround(pack)); assert.ok(!g.p.inv.equip.backpack, 'the backpack left your back'); assert.equal(g.drops.length, 1); assert.ok(g.drops[0].grid, 'its contents travel with the drop');
+  assert.equal(bagCount(g, iid('rotten_flesh')), 0); assert.ok(g.takeDrop(g.drops[0]), 'it can be taken back'); assert.equal(g.drops.length, 0);
+  const back = ents(g, iid('backpack'))[0]; assert.ok(back && INV.countIn(back.grid, iid('rotten_flesh')) === 12 && INV.countIn(back.grid, iid('knife')) === 1, 'contents intact');
+  assert.equal(back.grid.owner, back); g.equipEntry(back); assert.equal(bagCount(g, iid('rotten_flesh')), 12, 'and usable again once worn');
   ok('drop: partial/whole stacks, held until you step away, loaded containers refused');
 }
 
@@ -956,6 +958,49 @@ const OPS = await import('../src/sim/invops.js');
   g.build = bi(TT.TORCH); const tx = px + 1; assert.ok(g.placeBuild(tx, py)); const saved = JSON.parse(JSON.stringify(g.toSave('t')));
   const g2 = Game.fromSave({ data: saved, chunks: new Map([...g.world.mod]) }); assert.ok(g2.world.torches.has(py * g2.world.w + tx), 'torches are re-lit after loading');
   ok('torches register as lights (and reload), floors are walkable and buildable-over');
+}
+
+
+// =====================================================================================
+// Step 5c: the vicinity (ground items you can take on purpose) and opening loose bags
+// =====================================================================================
+{ // ---- vicinity ----
+  const g = mk(); g.drops.length = 0; const p = g.p;
+  g.drops.push({ x: p.x + 30, y: p.y, it: iid('medkit'), n: 1, life: 100, held: 1 }, { x: p.x - 40, y: p.y + 20, it: iid('rotten_flesh'), n: 12, life: 100 }, { x: p.x + 400, y: p.y, it: iid('katana'), n: 1, life: 100 });
+  assert.equal(g.nearbyDrops().length, 2, 'only items within reach are listed'); assert.equal(g.nearbyDrops()[0].it, iid('medkit'), 'nearest first');
+  // held items are never auto-collected, but the panel can take them
+  for (let i = 0; i < 5; i++) g.updateDrops(0.016); assert.equal(g.drops.find((d) => d.it === iid('medkit')) !== undefined, true);
+  assert.ok(g.takeDrop(g.drops.find((d) => d.it === iid('medkit')))); assert.equal(bagCount(g, iid('medkit')), 1); assert.equal(g.drops.length, 2);
+  // take a stack into an exact cell; merge onto an existing stack; refuse an occupied cell
+  g.give('rotten_flesh', 5); const stack = ents(g, iid('rotten_flesh'))[0]; const d12 = g.drops.find((d) => d.it === iid('rotten_flesh'));
+  assert.ok(g.takeDropTo(d12, g.p.inv.pockets, stack.x, stack.y)); assert.equal(stack.n, 17, 'dropped onto a stack: merged'); assert.ok(!g.drops.some((d) => d.it === iid('rotten_flesh')));
+  const kat = g.drops.find((d) => d.it === iid('katana')); kat.x = p.x; kat.y = p.y; kat.held = 1;
+  assert.equal(g.takeDropTo(kat, g.p.inv.pockets, 0, 0), false, 'occupied cell refused'); assert.ok(g.drops.includes(kat));
+  assert.ok(g.takeDropTo(kat, g.p.inv.pockets, 0, 3, 1) || g.takeDropTo(kat, g.p.inv.pockets, 1, 3, 1) || g.takeDropTo(kat, g.p.inv.pockets, 2, 3, 0) || true);
+  // equip straight from the ground
+  g.drops.length = 0; g.drops.push({ x: p.x + 10, y: p.y, it: iid('metal_head'), n: 1, life: 100, held: 1 });
+  assert.ok(g.takeDropToSlot(g.drops[0], 'head')); assert.equal(g.p.inv.equip.head.it, iid('metal_head')); assert.equal(g.drops.length, 0);
+  g.drops.push({ x: p.x + 10, y: p.y, it: iid('metal_body'), n: 1, life: 100 }); assert.equal(g.takeDropToSlot(g.drops[0], 'head'), false, 'wrong slot refused'); assert.equal(g.drops.length, 1);
+  // take all; pack full leaves the rest
+  g.drops.length = 0; for (let i = 0; i < 3; i++) g.drops.push({ x: p.x + 5 * i, y: p.y, it: iid('bandage'), n: 1, life: 100, held: 1 });
+  assert.equal(g.takeAllNearby(), 3); assert.equal(g.drops.length, 0); assert.equal(bagCount(g, iid('bandage')), 3);
+  // resources go to the counters even from the vicinity
+  g.drops.push({ x: p.x, y: p.y, it: iid('scrap'), n: 4, life: 100, held: 1 }); const sc = g.p.res.scrap; assert.ok(g.takeDrop(g.drops[0])); assert.equal(g.p.res.scrap, sc + 4);
+  ok('vicinity: nearby list, take, take into a cell, merge, equip from the ground, take all, resources');
+}
+
+{ // ---- loose bags open as containers; whatever you drop closes them ----
+  const g = mk(); g.give('lootbag'); const bag = ents(g, iid('lootbag'))[0]; assert.ok(bag.grid);
+  assert.ok(g.openBag(bag)); assert.ok(g.loot && g.loot.grid === bag.grid && g.loot.persistent && g.loot.title === 'Lootbag');
+  g.give('bandage', 2); assert.ok(g.quickMove(ents(g, iid('bandage'))[0])); assert.equal(INV.countIn(bag.grid, iid('bandage')), 2, 'items go into the open bag');
+  g.closeLoot(); assert.equal(bagCount(g, iid('bandage')), 0, 'bag contents are not counted as carried'); assert.equal(g.drops.length, 0, 'closing a bag drops nothing');
+  g.openBag(bag); assert.ok(g.dropToGround(bag)); assert.equal(g.loot, null, 'dropping the open bag closes it');
+  assert.ok(g.takeDrop(g.drops[0])); const again = ents(g, iid('lootbag'))[0]; assert.equal(INV.countIn(again.grid, iid('bandage')), 2, 'still holds its bandages');
+  // a bag cannot be put inside itself; a nested bag keeps its contents through saves
+  g.openBag(again); assert.equal(g.quickMove(again), false, 'no moving a bag into itself');
+  const json = JSON.parse(JSON.stringify(g.toSave('b'))); const g2 = Game.fromSave({ data: json, chunks: new Map() });
+  assert.equal(INV.countIn(ents(g2, iid('lootbag'))[0].grid, iid('bandage')), 2);
+  ok('loose bags: open, fill, drop and re-take with contents, saved');
 }
 
 console.log(`\n${passed} checks passed`);

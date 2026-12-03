@@ -69,3 +69,6 @@ Tab/I opens the inventory. Drag items between grids and the paper doll, R rotate
 
 ## Bigger packs and storage
 Pack tiers: Satchel 5x4, Backpack 8x6, Hiker's Pack 10x7, Expedition Pack 12x8 (belts: Pouch, Utility Belt; vests: Tactical Vest, Plate Carrier). Build menu (B, keys 1-7) adds Chest (8x5), Locker (10x6), Torch (night light) and Wood Floor. Tap E at a chest to open it; contents are saved with the world and spill if it is destroyed or removed.
+
+## The ground ("vicinity") and loose bags
+The inventory shows an **On the ground** section for everything within reach: click or double-click to take, shift-click, drag into a grid cell or onto a doll slot, or "Take all". Drag something onto that section to drop it. Dropped items are never auto-picked-up until you step away. Right-click a Lootbag/Crate item and choose **Open** to use it as a container; containers can be dropped with their contents and picked up whole. Note: ground items are not saved with the game.
