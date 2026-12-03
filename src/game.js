@@ -25,6 +25,10 @@ export { UPGRADES } from './sim/upgrades.js';
 export class Game {
   constructor(world, saved) {
     this.world = world;
+    world.onStorageLost = (x, y, g) => { // contents (and anything inside carried containers) fall out around the tile
+      const spill = (grid) => { for (const e of grid.entries) { this.drops.push({ x: (x + 0.5) * 32 + (this.rng() - 0.5) * 20, y: (y + 0.5) * 32 + (this.rng() - 0.5) * 20, it: e.it, n: e.n, aff: e.aff, life: 300 }); if (e.grid) spill(e.grid); } };
+      spill(g);
+    };
     this.rng = Math.random;
     this.et = getTables().enemies;             // compiled enemy lookup tables
     this.enemies = []; this.bullets = []; this.bulletPool = []; this.drops = []; this.fx = [];

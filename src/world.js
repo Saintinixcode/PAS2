@@ -1,4 +1,5 @@
-import { T, TS, SOLID, BREAKABLE } from './tiles.js';
+import { T, TS, SOLID, BREAKABLE, STORAGE } from './tiles.js';
+import { newGrid, serialize, deserialize } from './sim/inventory.js';
 import { makeGen, CS, CSH, NEST_HP } from './gen.js';
 import { fortHollowStamp } from './maps.js';
 
@@ -23,6 +24,9 @@ export class World {
     this.dirtyChunks = new Set();      // modified chunks not yet written to the store
     this.nests = [];                   // nests in LOADED chunks: {x,y,key,hp,maxHp,alive,cd,chunk}
     this.crates = [];                  // crates in loaded chunks: {x,y,key,looted,chunk}
+    this.storage = new Map();          // tile index -> inventory grid of a built chest / locker (any chunk, saved)
+    this.onStorageLost = null;         // (x, y, grid) hook: a chest was destroyed or removed with things inside
+    this.torches = new Set();          // tile indices of torches in loaded chunks (derived, lights at night)
     this.turrets = new Map();          // tile index -> {cd}, loaded chunks only (derived)
     this.tileHp = new Map();           // tile index -> damage taken (built tiles only)
     this.deadNests = new Set(); this.nestHp = new Map(); this.looted = new Set();
@@ -45,7 +49,17 @@ export class World {
     this.touch(ch);
     ch.t[((y & 15) << 4) | (x & 15)] = t; ch.ver++;
     this.tileHp.delete(i);
+    const g = this.storage.get(i);
+    if (g && !STORAGE[t]) { this.storage.delete(i); if (g.entries.length && this.onStorageLost) this.onStorageLost(x, y, g); }
+    if (t === T.TORCH) this.torches.add(i); else this.torches.delete(i);
     if (t === T.TURRET) this.turrets.set(i, { cd: 0 }); else this.turrets.delete(i);
+  }
+  // the grid of the chest/locker at (x, y), created empty on first use; null when the tile is not storage
+  storageAt(x, y) {
+    const t = this.get(x, y), size = STORAGE[t]; if (!size) return null;
+    const i = y * this.w + x; let g = this.storage.get(i);
+    if (!g) { g = newGrid(size[0], size[1]); this.storage.set(i, g); }
+    return g;
   }
   touch(ch) { if (!ch.mod) { ch.mod = true; this.mod.set(ch.idx, ch.t); } this.dirtyChunks.add(ch.idx); }
   solidAt(x, y) { return SOLID[this.get(x, y)] === 1; }
@@ -73,6 +87,7 @@ export class World {
       this.nests.push({ x: n.x, y: n.y, key, chunk: idx, hp: dead ? 0 : this.nestHp.get(key) ?? NEST_HP, maxHp: NEST_HP, alive: !dead, cd: 1 + (key % 200) / 100 });
     }
     for (const c of ents.crates) { const key = c.y * this.w + c.x; this.crates.push({ x: c.x, y: c.y, key, chunk: idx, looted: this.looted.has(key) }); }
+    if (saved) for (let i = 0; i < saved.length; i++) if (saved[i] === T.TORCH) this.torches.add((cy * CS + (i >> 4)) * this.w + cx * CS + (i & 15));
     if (saved) for (let i = 0; i < saved.length; i++) if (saved[i] === T.TURRET) this.turrets.set((cy * CS + (i >> 4)) * this.w + cx * CS + (i & 15), { cd: 0 });
     if (Math.abs(cx - this.scx) <= LOAD_R && Math.abs(cy - this.scy) <= LOAD_R) this.explored[idx] = 1;
     return ch;
@@ -83,6 +98,7 @@ export class World {
     for (const n of this.nests) if (n.chunk === ch.idx && n.alive && n.hp < n.maxHp) this.nestHp.set(n.key, n.hp);
     this.nests = this.nests.filter((n) => n.chunk !== ch.idx);
     this.crates = this.crates.filter((c) => c.chunk !== ch.idx);
+    if (ch.mod) for (const k of this.torches) if ((k / this.w >> CSH) === ch.cy && ((k % this.w) >> CSH) === ch.cx) this.torches.delete(k);
     if (ch.mod) for (const k of this.turrets.keys()) if ((k / this.w >> CSH) === ch.cy && ((k % this.w) >> CSH) === ch.cx) this.turrets.delete(k);
   }
 
@@ -146,6 +162,7 @@ export class World {
     return {
       spec: { kind: this.kind, seed: this.seed, name: this.name, size: this.w, stamp: this.spec.stamp ? stamp : null, stampBuilt: this.spec.stampBuilt || null },
       dead: [...this.deadNests], looted: [...this.looted], nestHp: [...this.nestHp], tileHp: [...this.tileHp],
+      storage: [...this.storage].filter(([, g]) => g.entries.length).map(([k, g]) => [k, serialize(g)]),
       explored: rle(this.explored), modIdx: [...this.mod.keys()],
     };
   }
@@ -154,6 +171,7 @@ export class World {
     if (spec.stampBuilt === 'fort-hollow') spec.stamp = fortHollowStamp();
     const w = new World(spec);
     w.deadNests = new Set(st.dead); w.looted = new Set(st.looted); w.nestHp = new Map(st.nestHp); w.tileHp = new Map(st.tileHp);
+    for (const [k, d] of st.storage || []) w.storage.set(k, deserialize(d));
     w.explored = unrle(st.explored, w.explored.length);
     for (const [idx, t] of chunks) w.mod.set(idx, t);
     return w;

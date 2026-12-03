@@ -3,6 +3,7 @@ import { getTables } from '../core/data.js';
 import { newGrid, addTo, findFit, place, remove, makeEntry, move } from './inventory.js';
 import { grids, equip, unequip } from './equipment.js';
 import { rollTable } from './loot.js';
+import { T } from '../tiles.js';
 
 export const HOT_SLOTS = 4;
 
@@ -65,6 +66,13 @@ export function openLoot(game, title, entries, w = 8, h = 5) {
   game.events.push({ type: 'openloot' });
   return grid;
 }
+// a player-built chest / locker: the live world grid is shown, and it stays put when closed
+export function openStorage(game, x, y) {
+  const grid = game.world.storageAt(x, y); if (!grid) return false;
+  game.loot = { title: game.world.get(x, y) === T.LOCKER ? 'Locker' : 'Chest', grid, x: game.p.x, y: game.p.y, persistent: true };
+  game.events.push({ type: 'openloot' });
+  return true;
+}
 export function takeAll(game) {
   if (!game.loot) return 0;
   let moved = 0; const mine = grids(game.p.inv);
@@ -75,6 +83,7 @@ export function takeAll(game) {
 export function closeLoot(game) {
   const L = game.loot; if (!L) return;
   game.loot = null;
+  if (L.persistent) return;
   for (const e of L.grid.entries) game.drops.push({ x: L.x + (game.rng() - 0.5) * 30, y: L.y + (game.rng() - 0.5) * 30, it: e.it, n: e.n, aff: e.aff, life: 300, held: 1 });
   if (L.grid.entries.length) game.say('You left some loot behind.');
 }

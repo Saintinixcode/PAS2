@@ -902,4 +902,60 @@ const OPS = await import('../src/sim/invops.js');
   ok('hotbar: assign, use, persist, old saves');
 }
 
+
+// =====================================================================================
+// Step 5b: bigger packs, storage chests, torches, floors
+// =====================================================================================
+{ // ---- pack tiers really are upgrades (more cells than they cost to carry) ----
+  const I = getTables().items, cap = (id) => { const c = I.raw[iid(id)].container.grid; return c[0] * c[1]; };
+  assert.ok(cap('satchel') < cap('backpack') && cap('backpack') < cap('hikers_pack') && cap('hikers_pack') < cap('expedition_pack'), 'backpack ladder');
+  assert.ok(cap('belt_pouch') < cap('utility_belt')); assert.ok(cap('tactical_vest') < cap('plate_carrier'));
+  for (const id of ['hikers_pack', 'expedition_pack', 'utility_belt', 'plate_carrier']) assert.ok(I.raw[iid(id)].slot, id + ' is wearable');
+  assert.ok(I.raw[iid('expedition_pack')].stats.speedPct < I.raw[iid('hikers_pack')].stats.speedPct, 'bigger packs slow you more');
+  const g = mk(); const before = EQ.grids(g.p.inv).reduce((a, q) => a + q.w * q.h, 0);
+  g.give('hikers_pack'); g.equipEntry(ents(g, iid('hikers_pack'))[0]); assert.equal(EQ.grids(g.p.inv).reduce((a, q) => a + q.w * q.h, 0), before + 70);
+  ok('pack tiers: satchel < backpack < hiker < expedition, belts and vests scale too');
+}
+
+{ // ---- building storage: cost, solid, open, persist, remove, destroy ----
+  const { BUILDS, T: TT, SOLID } = await import('../src/tiles.js');
+  const g = mk(5), w = g.world, bi = (id) => BUILDS.findIndex((b) => b.id === id) + 1;
+  assert.ok(BUILDS.length >= 7 && bi(TT.CHEST) > 0 && bi(TT.LOCKER) > 0 && bi(TT.TORCH) > 0 && bi(TT.PLANKS) > 0);
+  assert.ok(SOLID[TT.CHEST] && SOLID[TT.LOCKER] && !SOLID[TT.TORCH] && !SOLID[TT.PLANKS], 'chests block, torches and floors do not');
+  const px = Math.floor(g.p.x / TS) + 2, py = Math.floor(g.p.y / TS);
+  g.p.res.wood = 20; g.p.res.scrap = 20; g.p.res.stone = 20; g.build = bi(TT.CHEST);
+  assert.ok(g.placeBuild(px, py)); assert.equal(w.get(px, py), TT.CHEST); assert.equal(g.p.res.wood, 12, 'chest costs 8 wood');
+  const grid = w.storageAt(px, py); assert.equal(grid.w, 8); assert.equal(grid.h, 5); assert.equal(w.storageAt(px, py + 1), null, 'plain tiles have no storage');
+  // walk up, tap E: the chest opens as a persistent loot panel
+  g.p.x = (px - 0.4) * TS; g.p.y = (py + 0.5) * TS; g.input.harvest = true; for (let i = 0; i < 10; i++) g.update(1 / 30); g.input.harvest = false;
+  assert.ok(g.loot && g.loot.persistent && g.loot.grid === grid && g.loot.title === 'Chest'); assert.ok(g.events.some((e) => e.type === 'openloot'));
+  g.give('katana'); const k = ents(g, iid('katana'))[0]; assert.ok(g.quickMove(k)); assert.ok(grid.entries.includes(k), 'shift-click stores in the chest');
+  g.closeLoot(); assert.equal(g.loot, null); assert.equal(g.drops.length, 0, 'closing a chest drops nothing'); assert.equal(grid.entries.length, 1);
+  // contents survive a save, chunk unload and reload
+  const saved = JSON.parse(JSON.stringify(g.toSave('s'))); assert.equal(saved.world.storage.length, 1);
+  const g2 = Game.fromSave({ data: saved, chunks: new Map([...g.world.mod].map(([k2, v]) => [k2, v])) });
+  const gr2 = g2.world.storageAt(px, py); assert.ok(gr2 && gr2.entries.length === 1 && getTables().items.ids[gr2.entries[0].it] === 'katana', 'chest contents saved with the world');
+  // zombies chewing through it spills the contents
+  assert.ok(g.world.damageTile(px, py, 1e9)); assert.equal(w.get(px, py), TT.RUBBLE); assert.equal(w.storage.size, 0);
+  assert.ok(g.drops.some((d) => d.it === iid('katana')), 'a destroyed chest spills its contents');
+  // removing a loaded chest by hand also spills; an empty locker refunds half
+  g.drops.length = 0; g.build = bi(TT.LOCKER); g.p.x = (px - 0.4) * TS; assert.ok(g.placeBuild(px, py)); assert.equal(w.storageAt(px, py).w, 10);
+  w.storageAt(px, py).entries.length || INV.addTo(w.storageAt(px, py), iid('bandage'), 3);
+  const stone = g.p.res.stone; assert.ok(g.removeBuild(px, py)); assert.equal(g.p.res.stone, stone + 2); assert.ok(g.drops.some((d) => d.it === iid('bandage') && d.n === 3));
+  ok('storage: build, open with E, shift-click in/out, persists in saves, spills when destroyed or removed');
+}
+
+{ // ---- torches light the night; floors are walkable and buildable-over ----
+  const { BUILDS, T: TT } = await import('../src/tiles.js');
+  const g = mk(5), w = g.world, bi = (id) => BUILDS.findIndex((b) => b.id === id) + 1;
+  const px = Math.floor(g.p.x / TS) + 2, py = Math.floor(g.p.y / TS) + 1; g.p.res.wood = 10; g.p.res.scrap = 5;
+  g.build = bi(TT.TORCH); assert.ok(g.placeBuild(px, py)); assert.ok(w.torches.has(py * w.w + px)); assert.equal(g.p.res.wood, 8);
+  g.removeBuild(px, py); assert.ok(!w.torches.has(py * w.w + px), 'removed torch stops lighting');
+  g.build = bi(TT.PLANKS); assert.ok(g.placeBuild(px, py)); assert.equal(w.get(px, py), TT.PLANKS); assert.ok(!w.solidAt(px, py));
+  g.build = bi(TT.CHEST); g.p.res.wood = 20; assert.ok(g.placeBuild(px, py), 'a chest can go on a wooden floor');
+  g.build = bi(TT.TORCH); const tx = px + 1; assert.ok(g.placeBuild(tx, py)); const saved = JSON.parse(JSON.stringify(g.toSave('t')));
+  const g2 = Game.fromSave({ data: saved, chunks: new Map([...g.world.mod]) }); assert.ok(g2.world.torches.has(py * g2.world.w + tx), 'torches are re-lit after loading');
+  ok('torches register as lights (and reload), floors are walkable and buildable-over');
+}
+
 console.log(`\n${passed} checks passed`);

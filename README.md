@@ -66,3 +66,6 @@ Items occupy w x h cells in grids (pockets, plus belt/vest/backpack when equippe
 
 ## Step 5: inventory popup
 Tab/I opens the inventory. Drag items between grids and the paper doll, R rotates while dragging, shift-click quick moves, right-click for the menu. Crates open beside your pack. Keys 3-6 use quick slots.
+
+## Bigger packs and storage
+Pack tiers: Satchel 5x4, Backpack 8x6, Hiker's Pack 10x7, Expedition Pack 12x8 (belts: Pouch, Utility Belt; vests: Tactical Vest, Plate Carrier). Build menu (B, keys 1-7) adds Chest (8x5), Locker (10x6), Torch (night light) and Wood Floor. Tap E at a chest to open it; contents are saved with the world and spill if it is destroyed or removed.

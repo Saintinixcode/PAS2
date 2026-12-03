@@ -69,7 +69,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     P.innerHTML = `<div class="tabs"><button data-tab="gear" class="${st.tab === 'gear' ? 'on' : ''}">Gear</button><button data-tab="craft" class="${st.tab === 'craft' ? 'on' : ''}">Craft</button><span class="hint">Drag · R rotate · right-click menu · shift-click quick move · Tab/Esc close</span></div>` + (st.tab === 'gear' ? gearHtml(game) : craftHtml(game));
     if (game.loot) {
       L.classList.remove('hidden');
-      L.innerHTML = gridHtml(game.loot.grid, game.loot.title) + '<div class="row"><button data-takeall class="primary">Take all</button><button data-closeloot>Close</button></div>';
+      L.innerHTML = gridHtml(game.loot.grid, game.loot.title) + `<div class="row"><button data-takeall class="primary">Take all</button><button data-closeloot>Close</button></div>${game.loot.persistent ? '<div class="hint">Shift-click or drag items in and out. Contents stay here.</div>' : ''}`;
     } else L.classList.add('hidden');
     hideTip();
   }
@@ -218,7 +218,7 @@ export function createInventoryUI({ root, getGame, toast, onToggle }) {
     if (b.dataset.o !== undefined) { const o = ctx._opts[+b.dataset.o]; closeMenu(); if (o) o[1](); render(); return; }
     if (b.dataset.tab) { st.tab = b.dataset.tab; render(); }
     else if (b.dataset.craft !== undefined) { game.craft(getTables().recipes[+b.dataset.craft].id); render(); }
-    else if ('takeall' in b.dataset) { const n = game.takeAll(); if (!n && game.loot && game.loot.grid.entries.length) toast('No room for that.', 'warn'); if (game.loot && !game.loot.grid.entries.length) game.closeLoot(); render(); }
+    else if ('takeall' in b.dataset) { const n = game.takeAll(); if (!n && game.loot && game.loot.grid.entries.length) toast('No room for that.', 'warn'); if (game.loot && !game.loot.persistent && !game.loot.grid.entries.length) game.closeLoot(); render(); }
     else if ('closeloot' in b.dataset) { game.closeLoot(); render(); }
   });
   window.addEventListener('keydown', (ev) => {

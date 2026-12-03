@@ -197,6 +197,7 @@ export class Renderer {
       light(p.x, p.y, 230);
       light((w.home.x + 0.5) * TS, (w.home.y + 0.5) * TS, 260);
       for (const idx of w.turrets.keys()) light((idx % w.w + 0.5) * TS, ((idx / w.w | 0) + 0.5) * TS, 130, 0.8);
+      for (const idx of w.torches) light((idx % w.w + 0.5) * TS, ((idx / w.w | 0) + 0.5) * TS, 150, 0.85);
       for (const n of w.nests) if (n.alive) light((n.x + 0.5) * TS, (n.y + 0.5) * TS, 90, 0.35);
       d.globalAlpha = 1;
       ctx.drawImage(this.dark, 0, 0, c.width, c.height);
@@ -248,6 +249,12 @@ export class Renderer {
         case T.STONEWALL: ctx.fillStyle = '#8a8a96'; ctx.fillRect(px + 1, py + 1, 30, 30); ctx.fillStyle = '#a5a5b2'; ctx.fillRect(px + 1, py + 1, 30, 5); ctx.fillStyle = '#6a6a76'; ctx.fillRect(px + 15, py + 8, 2, 22); break;
         case T.TURRET: ctx.fillStyle = '#34343c'; ctx.fillRect(px + 3, py + 3, 26, 26); ctx.fillStyle = '#d9b44a'; ctx.beginPath(); ctx.arc(px + 16, py + 16, 8, 0, 7); ctx.fill();
           ctx.fillStyle = '#222'; ctx.fillRect(px + 16, py + 14, 14, 4); break;
+        case T.CHEST: ctx.fillStyle = '#5a3a1e'; ctx.fillRect(px + 3, py + 9, 26, 19); ctx.fillStyle = '#8a5a30'; ctx.fillRect(px + 4, py + 10, 24, 8); ctx.fillStyle = '#6a4424'; ctx.fillRect(px + 4, py + 18, 24, 9);
+          ctx.fillStyle = '#d9b44a'; ctx.fillRect(px + 14, py + 16, 4, 5); break;
+        case T.LOCKER: ctx.fillStyle = '#3c4854'; ctx.fillRect(px + 4, py + 2, 24, 28); ctx.fillStyle = '#5b6a78'; ctx.fillRect(px + 5, py + 3, 10, 26); ctx.fillRect(px + 17, py + 3, 10, 26);
+          ctx.fillStyle = '#2a323b'; ctx.fillRect(px + 12, py + 14, 2, 5); ctx.fillRect(px + 18, py + 14, 2, 5); break;
+        case T.TORCH: ctx.fillStyle = '#4a3322'; ctx.fillRect(px + 14, py + 12, 4, 17); ctx.fillStyle = '#e8892e'; ctx.beginPath(); ctx.arc(px + 16, py + 10, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(px + 16, py + 9, 2.5, 0, 7); ctx.fill(); break;
+        case T.PLANKS: ctx.fillStyle = '#6a4e30'; for (let k = 0; k < 4; k++) ctx.fillRect(px, py + k * 8 + 7, TS, 1); ctx.fillRect(px + 10, py, 1, 8); ctx.fillRect(px + 22, py + 16, 1, 8); break;
         case T.BEACON: ctx.fillStyle = '#34343c'; ctx.fillRect(px + 6, py + 20, 20, 8); break; // the glow is animated on top
       }
     }

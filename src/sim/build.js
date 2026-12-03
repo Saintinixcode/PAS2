@@ -26,6 +26,7 @@ export function removeBuild(game, tx, ty) {
   const b = BUILDS.find((q) => q.id === t);
   if (!b || dist2((tx + 0.5) * TS, (ty + 0.5) * TS, game.p.x, game.p.y) > (TS * 5) ** 2) return false;
   for (const k in b.cost) game.p.res[k] += Math.floor(b.cost[k] / 2);
-  w.set(tx, ty, T.RUBBLE);
+  if (game.loot && game.loot.grid === w.storageAt(tx, ty)) game.loot = null;
+  w.set(tx, ty, b.id === T.PLANKS ? T.DIRT : T.RUBBLE);
   return true;
 }
