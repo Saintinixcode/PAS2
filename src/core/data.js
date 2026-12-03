@@ -3,6 +3,8 @@
 // Per-frame code reads the tables (getTables()), never string keys or JSON objects.
 // Add new content files to FILES and give them a validator (+ a compiler if they are hot).
 
+import { validateItems, compileItems, validateStats, validateLoot, compileLoot, validateRecipes, compileRecipes, validateAffixes, compileAffixes } from './items.js';
+
 const num = (file, id, o, k, optional) => {
   if (o[k] === undefined && optional) return;
   if (typeof o[k] !== 'number') throw new Error(`${file}: "${id}.${k}" must be a number`);
@@ -27,6 +29,10 @@ const FILES = {
     }
     if (!d.pistol || !d.bat) throw new Error('weapons.json: "pistol" and "bat" are required (starting loadout)');
   },
+  // items, stats, loot, recipes, affixes: checked against each other in loadData() once all are read
+  items: validateItems,
+  stats: validateStats,
+  loot: () => {}, recipes: () => {}, affixes: () => {},
 };
 
 export const FLAG_RANGED = 1, FLAG_EXPLODES = 2;
@@ -80,7 +86,14 @@ export async function loadData() {
     validate(d);
     out[name] = d;
   }
-  out.tables = { enemies: compileEnemies(out.enemies), weaponNames: Object.keys(out.weapons) };
+  const items = compileItems(out.items, out.stats);
+  validateLoot(out.loot, items); validateRecipes(out.recipes, items); validateAffixes(out.affixes, items);
+  for (const e of Object.keys(out.enemies)) if (!out.loot.tables[e]) throw new Error(`loot.json: no table for enemy "${e}"`);
+  for (const t of ['crate', 'nest']) if (!out.loot.tables[t]) throw new Error(`loot.json: missing "${t}" table`);
+  out.tables = {
+    enemies: compileEnemies(out.enemies), weaponNames: Object.keys(out.weapons),
+    items, loot: compileLoot(out.loot, items), recipes: compileRecipes(out.recipes, items), affixes: compileAffixes(out.affixes, items), stats: out.stats,
+  };
   DATA = out;
   return DATA;
 }

@@ -12,7 +12,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
 const store = await import('../src/store.js');
 const { openStore, saveGame, loadGame, slotMetas, deleteSlot, exportBundle, importBundle } = store;
-const { loadData, getData, _resetData } = await import('../src/core/data.js');
+const { loadData, getData, getTables, _resetData } = await import('../src/core/data.js');
 
 // data layer: guarded before load, valid after
 _resetData();
@@ -305,20 +305,24 @@ const step = (g, secs, dt = 0.02) => { for (let t = 0; t < secs; t += dt) g.upda
   ok('enemy variants unlock by day from enemies.json');
 }
 
-{ // ---- XP directly on kill (no gems), ground drops, pickup, ammo cap ----
-  const g = mk(); g.rng = () => 0;                       // force the drop roll
+{ // ---- XP directly on kill (no gems), ground drops are item stacks, pickup routing, ammo cap ----
+  const g = mk(); g.rng = () => 0;                       // rng 0: every loot roll hits, minimum quantities
+  const I = getTables().items, id = (n) => I.index[n];
   assert.equal(g.gems, undefined, 'gems are gone');
   g.pickType = () => g.et.index.walker;
   const e = g.spawn(g.p.x + 300, g.p.y, false);
   g.hurt(e, 1e9);
   assert.equal(g.stats.kills, 1); assert.equal(g.p.xp, 2, 'XP awarded instantly on the kill');
-  assert.equal(g.drops.length, 1); assert.equal(g.drops[0].kind, 0); assert.equal(g.drops[0].n, 3);
+  const names = g.drops.map((d) => I.ids[d.it]);
+  assert.ok(names.includes('rotten_flesh') && names.includes('scrap_rounds') && names.includes('scrap'), 'walker table dropped its entries: ' + names);
   assert.equal(g.enemies.length, 1, 'dead enemy stays in the list until reap'); assert.ok(e.dead);
   g.hurt(e, 1e9); assert.equal(g.stats.kills, 1, 'no double kill credit');
   g.reap(); assert.equal(g.enemies.length, 0); assert.equal(g.nAmbient, 0);
-  g.drops[0].x = g.p.x; g.drops[0].y = g.p.y; g.p.ammo = 239; g.updateDrops(0.016);
-  assert.equal(g.p.ammo, 240, 'ammo reserve is capped at 240'); assert.equal(g.drops.length, 0);
-  ok('XP on kill, drops, pickup and ammo cap');
+  for (const d of g.drops) { d.x = g.p.x; d.y = g.p.y; }
+  g.p.ammo = 239; g.p.res.scrap = 0; const nDrops = g.drops.length; g.updateDrops(0.016);
+  assert.equal(g.p.ammo, 240, 'ammo reserve is capped at 240'); assert.equal(g.drops.length, 0, 'everything picked up');
+  assert.ok(g.p.res.scrap >= 1, 'scrap goes to the scrap counter'); assert.equal(g.p.bag.filter((x) => I.ids[x.it] === 'rotten_flesh')[0].n, 1, 'parts go to the bag');
+  ok('XP on kill, item drops, pickup routing and ammo cap');
 }
 
 { // ---- bloater bursts ----
@@ -500,6 +504,196 @@ const settle = (w, tx, ty) => { for (let i = 0; i < 60; i++) stepTo(w, tx, ty); 
   console.log(`      walked ${((g.p.x - x0) / TS) | 0} tiles, ${gen} chunk loads, worst frame ${worst.toFixed(1)} ms, ${w.loaded.length} chunks resident`);
   assert.ok((g.p.x - x0) / TS > 100, 'walked a long way'); assert.ok(w.loaded.length <= 121); assert.ok(worst < 25, 'no frame hitch while streaming');
   ok('walking across the world streams smoothly');
+}
+
+
+// =====================================================================================
+// Step 3: items, loot tables, affixes, attributes, potions, crafting
+// =====================================================================================
+const items = () => getTables().items, iid = (n) => getTables().items.index[n];
+const { rollTable, pickFromPool, rollAffixes, itemName } = await import('../src/sim/loot.js');
+const { bagAdd, bagCount, bagTake, canCraft } = await import('../src/sim/use.js');
+const { attributes, bonuses } = await import('../src/sim/stats.js');
+const { validateItems } = await import('../src/core/items.js');
+
+{ // ---- the catalogue is complete and consistent ----
+  const I = items(), raw = getData().items;
+  assert.ok(I.n >= 120, `catalogue has ${I.n} items`);
+  for (const t of ['cloth', 'leather', 'metal', 'military', 'kevlar']) for (const sl of ['head', 'body', 'legs', 'hands', 'feet']) assert.ok(I.index[`${t}_${sl}`] !== undefined, `armor ${t}_${sl}`);
+  const legends = raw.items.filter((x) => x.rarity === 'legendary');
+  assert.equal(legends.length, 14, 'all 14 PAS1 legendaries');
+  for (const l of legends) assert.ok(l.passive !== undefined && l.minTier >= 2, `${l.id} has a unique passive`);
+  for (const n of ['big_floppy', 'wolvies_claw', 'excalibur', 'metal_bucket', 'zip_gun', 'makeshift_smg', 'loot_o_magnet', 'lucky_charm', 'survival_manual', 'lootbag', 'diamonds']) assert.ok(I.index[n] !== undefined, `callback item ${n}`);
+  // ladder sanity: armor and weapons only get better with tier
+  const arm = (id) => raw.items.find((x) => x.id === id).stats.armor;
+  assert.ok(arm('cloth_body') < arm('leather_body') && arm('leather_body') < arm('metal_body') && arm('metal_body') < arm('military_body') && arm('military_body') < arm('kevlar_body'), 'armor ladder');
+  const dmg = (id) => raw.items.find((x) => x.id === id).weapon.damage;
+  assert.ok(dmg('knife') < dmg('baseball_bat') && dmg('baseball_bat') < dmg('machete') && dmg('machete') < dmg('steel_sword') && dmg('steel_sword') < dmg('big_floppy'), 'melee ladder');
+  assert.ok(dmg('slingshot') < dmg('makeshift_pistol') && dmg('makeshift_pistol') < dmg('makeshift_rifle') && dmg('makeshift_rifle') < dmg('legendary_rifle'), 'ranged ladder');
+  const bat = raw.items.find((x) => x.id === 'baseball_bat').weapon, base = getData().weapons.bat;
+  assert.equal(bat.damage, base.damage); assert.equal(bat.rate, base.rate);
+  const pis = raw.items.find((x) => x.id === 'makeshift_pistol').weapon, bp = getData().weapons.pistol;
+  assert.equal(pis.damage, bp.damage); assert.equal(pis.mag, bp.mag);
+  ok('catalogue: ladders, 14 legendaries, PAS1 names, starting weapons match weapons.json');
+}
+
+{ // ---- bad data is rejected with a clear message ----
+  const good = JSON.parse(JSON.stringify(getData().items));
+  const bad = (mut) => { const d = JSON.parse(JSON.stringify(good)); mut(d); return d; };
+  assert.throws(() => validateItems(bad((d) => d.items.push({ ...d.items[0] }))), /duplicated/);
+  assert.throws(() => validateItems(bad((d) => { d.items[0].size = [0, 2]; })), /size/);
+  assert.throws(() => validateItems(bad((d) => { d.items[0].rarity = 'mythic'; })), /rarity/);
+  assert.throws(() => validateItems(bad((d) => { d.items.find((x) => x.weapon).slot = 'head'; })), /slot "weapon"/);
+  assert.throws(() => validateItems(bad((d) => { d.items.find((x) => x.ammoType).ammoType = 'nope'; })), /not an item/);
+  ok('item data validation catches duplicates, bad sizes, rarities, slots and dangling ids');
+}
+
+{ // ---- loot tables behave like their data says ----
+  const T = getTables(), L = T.loot, rng = mulberry32(99);
+  const N = 20000; let flesh = 0, rounds = 0, gear = 0, fleshN = 0;
+  for (let i = 0; i < N; i++) for (const r of rollTable(rng, L.tables.walker, 0)) {
+    const id = T.items.ids[r.it];
+    if (id === 'rotten_flesh') { flesh++; fleshN += r.n; assert.ok(r.n >= 1 && r.n <= 2); }
+    if (id === 'scrap_rounds') { rounds++; assert.ok(r.n >= 2 && r.n <= 4); }
+    if (T.items.group[r.it] >= 0 && ['melee', 'ranged', 'armor', 'accessory', 'container'].includes(T.items.groupNames[T.items.group[r.it]])) gear++;
+  }
+  assert.ok(Math.abs(flesh / N - 0.3) < 0.015, `flesh rate ${(flesh / N).toFixed(3)}`); assert.ok(Math.abs(rounds / N - 0.1) < 0.01);
+  assert.ok(gear / N < 0.02 && gear > 0, 'walkers rarely drop gear');
+  // luck raises chances
+  let f2 = 0; for (let i = 0; i < N; i++) for (const r of rollTable(rng, L.tables.walker, 0, 50)) if (T.items.ids[r.it] === 'rotten_flesh') f2++;
+  assert.ok(f2 > flesh * 1.35, 'luck increases drop chance');
+  // brute carries the rare parts walkers do not
+  const brute = new Set(); for (let i = 0; i < 2000; i++) for (const r of rollTable(rng, L.tables.brute, 1)) brute.add(T.items.ids[r.it]);
+  assert.ok(brute.has('brute_heart') && !new Set(Array.from({ length: 3000 }, () => rollTable(rng, L.tables.walker, 0)).flat().map((r) => T.items.ids[r.it])).has('brute_heart'));
+  ok('loot tables: rates, quantities, luck, enemy-specific parts');
+}
+
+{ // ---- pools: rarity weights follow the zone tier, minTier gates items, legendaries only from legendary sources ----
+  const T = getTables(), L = T.loot, rng = mulberry32(5), I = T.items;
+  const rarityCount = (pool, tier, n = 20000) => { const c = new Array(6).fill(0); for (let i = 0; i < n; i++) { const it = pickFromPool(rng, L.pools[pool], tier); c[I.rarity[it]]++; } return c; };
+  for (const tier of [0, 1, 2, 3]) { const c = rarityCount('gear', tier); assert.equal(c[5], 0, 'no legendaries from the gear pool'); if (tier === 0) assert.equal(c[4], 0, 'no epics in the Outskirts'); }
+  const c0 = rarityCount('gear', 0), c3 = rarityCount('gear', 3), hi = (c) => (c[3] + c[4]) / c.reduce((a, b) => a + b);
+  assert.ok(hi(c3) > hi(c0) * 3, `deep zones give better gear (${hi(c0).toFixed(3)} -> ${hi(c3).toFixed(3)})`);
+  for (let i = 0; i < 3000; i++) assert.ok(I.minTier[pickFromPool(rng, L.pools.weapons, 0)] === 0, 'tier-0 weapons only');
+  const leg = new Set(); for (let i = 0; i < 3000; i++) leg.add(I.ids[pickFromPool(rng, L.pools.legendary, 3)]);
+  assert.equal(leg.size, 14, 'every legendary can drop from the legendary pool');
+  let nestLeg = 0; for (let i = 0; i < 10000; i++) if (rollTable(rng, L.tables.nest, 3).some((r) => I.rarity[r.it] === 5)) nestLeg++;
+  assert.ok(Math.abs(nestLeg / 10000 - 0.17) < 0.02, `nest legendary chance at tier 3 = ${(nestLeg / 100).toFixed(1)}% (want 5% + 3 x 4%)`);
+  assert.ok(rollTable(() => 0, L.tables.crate, 0).some((r) => I.ids[r.it] === 'diamonds'), 'crates can hold diamonds');
+  ok('pools: tiered rarity weights, tier gating, legendary sources');
+}
+
+{ // ---- affixes roll on weapons and armor only, never on legendaries, and rename the item ----
+  const T = getTables(), rng = mulberry32(21), I = T.items;
+  const bat = iid('baseball_bat'), epic = iid('katana'), junk = iid('metal_pipe'), leg = iid('big_floppy');
+  let n = 0; for (let i = 0; i < 10000; i++) if (rollAffixes(rng, bat)) n++;
+  assert.ok(Math.abs(n / 10000 - 0.12) < 0.015, 'common items rarely have affixes');
+  for (let i = 0; i < 200; i++) { const a = rollAffixes(rng, epic); assert.ok(a && a.length >= 1 && a.length <= 2, 'epics always have 1-2'); for (const x of a) assert.ok(T.affixes.list[x].for.includes('melee'), 'affix fits the item group'); }
+  assert.equal(rollAffixes(rng, junk), undefined, 'materials never get affixes'); assert.equal(rollAffixes(rng, leg), undefined, 'legendaries are fixed');
+  const aff = [T.affixes.index.rusty, T.affixes.index.of_the_bull];
+  assert.equal(itemName(bat, aff), 'Rusty Baseball Bat of the Bull');
+  ok('affixes: chance by rarity, group-appropriate, name composition');
+}
+
+{ // ---- attributes: base 5 = no change; potion points and gear change the derived stats ----
+  const g = mk(), cfg = getTables().stats;
+  assert.equal(g.s.maxHp, 100); assert.equal(g.s.speed, 150); assert.equal(g.s.dmgTaken, 1); assert.deepEqual(g.s.attr, { str: 5, agi: 5, end: 5, per: 5, wit: 5 });
+  g.p.pts = { end: 4, agi: 5, str: 5, per: 2, wit: 10 }; g.recalc();
+  assert.equal(g.s.maxHp, 100 + 24, 'END +6 max HP per point'); assert.ok(Math.abs(g.s.speed - 150 * (1 + 0.012 * 5)) < 1e-9, 'AGI +1.2% speed per point');
+  assert.ok(Math.abs(g.s.meleeMul - 1.2) < 1e-9, 'STR +4% melee damage per point'); assert.ok(Math.abs(g.s.xpMul - 1.2) < 1e-9, 'WIT +2% XP per point');
+  assert.equal(g.s.armor, 2, 'END gives armor 0.5 per point');
+  // a full cloth set: armor and the set bonus
+  g.p.pts = {}; g.p.gear = ['head', 'body', 'legs'].map((sl) => ({ it: iid('cloth_' + sl) })); g.recalc();
+  assert.equal(g.s.armor, 1 + 2 + 1.5, 'armor from pieces'); assert.equal(g.s.maxHp, 110, 'three cloth pieces trigger the +10 HP set bonus');
+  g.p.gear = ['head', 'body'].map((sl) => ({ it: iid('cloth_' + sl) })); g.recalc(); assert.equal(g.s.maxHp, 100, 'two pieces: no set bonus');
+  // armor formula: diminishing returns, never below the floor
+  g.p.gear = []; g.p.perm = { armor: 50 }; g.recalc(); assert.ok(Math.abs(g.s.dmgTaken - 0.5) < 1e-9, '50 armor halves damage');
+  g.p.perm = { armor: 5000 }; g.recalc(); assert.equal(g.s.dmgTaken, cfg.minDamageTaken, 'damage floor');
+  g.p.hp = 100; g.hurtPlayer(10); assert.ok(Math.abs(g.p.hp - 98) < 1e-9, 'floor 20% of 10');
+  g.p.perm = {}; g.p.gear = [{ it: iid('kevlar_head') }, { it: iid('kevlar_body') }, { it: iid('kevlar_legs') }]; g.recalc();
+  assert.ok(g.s.acidMul < 0.7, 'kevlar set resists acid'); g.p.hp = 100; g.hurtPlayer(10, true); const acidHit = 100 - g.p.hp; g.p.hp = 100; g.hurtPlayer(10, false);
+  assert.ok(acidHit < 100 - g.p.hp, 'acid does less damage to kevlar');
+  // affixes feed the same table
+  g.p.gear = [{ it: iid('leather_feet'), aff: [getTables().affixes.index.of_the_sprinter] }]; g.recalc();
+  assert.ok(g.s.speed > 150 * 1.059, 'affix stats apply');
+  // a gear point of strength counts as an attribute
+  g.p.gear = []; g.p.perm = { str: 3 }; g.recalc(); assert.equal(g.s.attr.str, 8);
+  ok('attributes, gear, sets, affixes and armor formula derive correctly');
+}
+
+{ // ---- bag: stacking, non-stackables, removal ----
+  const g = mk();
+  bagAdd(g, iid('rotten_flesh'), 35); assert.equal(g.p.bag.length, 2, '35 parts = a full stack of 30 plus 5'); assert.equal(bagCount(g, iid('rotten_flesh')), 35);
+  bagAdd(g, iid('baseball_bat'), 1); bagAdd(g, iid('baseball_bat'), 1); assert.equal(g.p.bag.filter((x) => x.it === iid('baseball_bat')).length, 2, 'weapons never stack');
+  bagAdd(g, iid('knife'), 1, [0]); assert.equal(g.p.bag.at(-1).aff[0], 0, 'affixes stay on the instance');
+  assert.ok(bagTake(g, iid('rotten_flesh'), 32)); assert.equal(bagCount(g, iid('rotten_flesh')), 3); assert.equal(g.p.bag.filter((x) => x.it === iid('rotten_flesh')).length, 1, 'emptied stacks disappear');
+  assert.ok(!bagTake(g, iid('rotten_flesh'), 4), 'cannot take more than owned'); assert.equal(bagCount(g, iid('rotten_flesh')), 3, 'failed take changes nothing');
+  ok('bag stacking, instances and removal');
+}
+
+{ // ---- potions: points, cap, side effects, cooldown items ----
+  const g = mk(), id = iid;
+  g.give('vigor_potion', 2); g.give('might_potion_potent', 1);
+  g.p.hp = 10; assert.ok(g.useItem(id('vigor_potion')));
+  assert.equal(g.p.pts.end, 1); assert.equal(g.s.maxHp, 106); assert.equal(g.p.hp, 106, 'vigor heals fully'); assert.equal(bagCount(g, id('vigor_potion')), 1);
+  assert.ok(g.useItem(id('might_potion_potent'))); assert.equal(g.p.pts.str, 2); assert.equal(g.p.buffs.length, 1, 'might gives a damage buff');
+  const dmg = g.s.damage; assert.ok(Math.abs(dmg - 12.5) < 1e-9, '+25% damage while buffed');
+  g.update(91); assert.equal(g.p.buffs.length, 0, 'buff expires'); assert.equal(g.s.damage, 10 * 1, 'and stats return to normal');
+  g.p.pts.end = 15; g.give('vigor_potion', 1); const before = bagCount(g, id('vigor_potion'));
+  assert.equal(g.useItem(id('vigor_potion')), null, 'potion refused at the cap'); assert.equal(bagCount(g, id('vigor_potion')), before, 'and not consumed');
+  // cooldown
+  g.give('bandage', 3); g.p.hp = 50; assert.ok(g.useItem(id('bandage'))); assert.equal(g.p.hp, 70);
+  assert.equal(g.useItem(id('bandage')), null, 'bandage on cooldown'); g.update(10.5); assert.ok(g.useItem(id('bandage')), 'ready again after 10 s');
+  g.p.hp = g.s.maxHp; assert.equal(g.useItem(id('medkit')), null, 'cannot use what you do not have');
+  // regen buff, manual
+  g.give('food_ration', 1); g.p.hp = 50; g.useItem(id('food_ration')); const hp1 = g.p.hp; g.update(5); assert.ok(g.p.hp > hp1 + 5, 'ration regenerates over time');
+  g.give('survival_manual', 1); const mh = g.s.maxHp; g.useItem(id('survival_manual')); assert.equal(g.s.maxHp, mh + 20); assert.ok(g.p.lore.includes('survival_manual'));
+  ok('potions grant capped permanent points; buffs, cooldowns, regen and the manual work');
+}
+
+{ // ---- crafting: recipes consume parts and make potions ----
+  const g = mk(), R = getTables().recipes, find = (id) => R.find((r) => r.id === id);
+  assert.ok(!canCraft(g, find('vigor_potion')), 'cannot craft with nothing');
+  assert.equal(g.craft('vigor_potion'), false); assert.equal(g.p.bag.length, 0);
+  g.give('water_bottle', 2); g.give('rotten_flesh', 7); g.give('tough_hide', 1);
+  assert.ok(g.craft('vigor_potion')); assert.equal(bagCount(g, iid('rotten_flesh')), 4); assert.equal(bagCount(g, iid('tough_hide')), 0); assert.equal(bagCount(g, iid('vigor_potion')), 1);
+  assert.equal(g.craft('vigor_potion'), false, 'second brew lacks hide');
+  g.give('cloth', 2); g.give('glue', 1); assert.ok(g.craft('bandage')); assert.equal(bagCount(g, iid('bandage')), 2, 'recipes can make several');
+  for (const r of R) assert.ok(r.in.length >= 1);
+  const potentIds = R.filter((r) => /potent/.test(r.id)); assert.equal(potentIds.length, 5);
+  for (const r of potentIds) assert.ok(r.in.some(([it]) => getTables().items.rarity[it] >= 3), `${r.id} needs a rare part`);
+  ok('crafting consumes ingredients; potent potions need rare parts');
+}
+
+{ // ---- end to end: kill, loot, brew, drink ----
+  const g = mk(31); g.pickType = () => g.et.index.brute; g.world.tier = () => 1; g.p.hp = 1e9;
+  for (let i = 0; i < 60; i++) { const e = g.spawn(g.p.x + 200, g.p.y, false); g.hurt(e, 1e9); }
+  for (const d of g.drops) { d.x = g.p.x; d.y = g.p.y; } g.updateDrops(0.016);
+  assert.ok(bagCount(g, iid('brute_heart')) >= 5, 'brutes drop hearts'); assert.ok(g.p.bag.some((s) => getTables().items.rarity[s.it] >= 2), 'some uncommon+ loot');
+  g.give('water_bottle', 5); g.give('glue', 5); g.give('duct_tape', 5);
+  const have = (n) => bagCount(g, iid(n));
+  assert.ok(have('severed_hand') >= 3 && have('bone_shard') >= 3, 'enough parts for a potent might potion');
+  assert.ok(g.craft('might_potion_potent')); assert.ok(g.useItem(iid('might_potion_potent'))); assert.equal(g.p.pts.str, 2);
+  ok('kill brutes, collect parts, brew a potent potion, drink it, gain STR');
+}
+
+{ // ---- crates and nests drop through their tables; saves keep the whole character ----
+  const g = mk(8), I = getTables().items; const w = g.world;
+  const cr = w.crates.find((c) => !c.looted); g.p.x = (cr.x + 0.5) * TS; g.p.y = (cr.y + 0.5) * TS; g.input.harvest = true; g.input.fire = false;
+  for (let i = 0; i < 60; i++) g.update(1 / 30);
+  assert.ok(cr.looted); assert.ok(g.drops.length >= 3 || g.p.res.scrap > 0, 'crate spilled loot'); g.input.harvest = false;
+  const nest = w.nests.find((n) => n.alive); g.drops.length = 0; g.destroyNest(nest);
+  const ids = g.drops.map((d) => I.ids[d.it]); assert.ok(ids.includes('scrap_rounds') && ids.includes('scrap'), 'nest drops ammo and scrap');
+  assert.ok(g.drops.some((d) => I.group[d.it] >= 0 && ['melee', 'ranged', 'armor', 'accessory', 'container'].includes(I.groupNames[I.group[d.it]])), 'and at least one piece of gear');
+  g.give('baseball_bat', 1, [0]); g.give('wit_potion', 2); g.p.pts = { wit: 3 }; g.p.buffs.push({ k: 'damagePct', v: 10, t: 30 }); g.p.cd.bandage = 4; g.p.perm = { maxHp: 20 }; g.p.lore = ['survival_manual'];
+  const st = await openStore(true); await saveGame(2, g, st);
+  const g2 = Game.fromSave(JSON.parse(JSON.stringify({ data: (await loadGame(2, st)).data, chunks: [] })) && await loadGame(2, st));
+  assert.deepEqual(g2.p.bag, g.p.bag); assert.deepEqual(g2.p.pts, g.p.pts); assert.deepEqual(g2.p.buffs, g.p.buffs); assert.deepEqual(g2.p.cd, g.p.cd); assert.deepEqual(g2.p.perm, g.p.perm); assert.deepEqual(g2.p.lore, g.p.lore);
+  assert.equal(g2.s.maxHp, 100 + 20 + 0, 'permanent HP applies on load'); assert.ok(g2.s.attr.wit === 8);
+  // an old save with none of these fields loads fine
+  const old = JSON.parse(JSON.stringify((await loadGame(2, st)).data)); for (const k of ['bag', 'pts', 'buffs', 'cd', 'perm', 'lore', 'gear']) delete old.player[k];
+  const g3 = Game.fromSave({ data: old, chunks: new Map() }); assert.deepEqual(g3.p.bag, []); assert.deepEqual(g3.p.pts, {}); assert.equal(g3.s.maxHp, 100);
+  ok('crates and nests drop loot; character data survives save/load; old saves still load');
 }
 
 console.log(`\n${passed} checks passed`);

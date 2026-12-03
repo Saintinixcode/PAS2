@@ -1,0 +1,27 @@
+{
+  "attrs": ["str", "agi", "end", "per", "wit"],
+  "names": { "str": "Strength", "agi": "Agility", "end": "Endurance", "per": "Perception", "wit": "Wit" },
+  "base": 5,
+  "potionCap": 15,
+  "perPoint": {
+    "str": { "meleePct": 4, "knockbackPct": 2 },
+    "agi": { "speedPct": 1.2, "reloadPct": 2.5 },
+    "end": { "maxHp": 6, "armor": 0.5 },
+    "per": { "pickupPct": 4, "rangePct": 1.5 },
+    "wit": { "xpPct": 2, "luckPct": 1.5 }
+  },
+  "armorK": 50,
+  "minDamageTaken": 0.2,
+  "sets": {
+    "cloth": { "need": 3, "label": "Cloth set", "bonus": { "maxHp": 10 } },
+    "leather": { "need": 3, "label": "Leather set", "bonus": { "speedPct": 5 } },
+    "metal": { "need": 3, "label": "Metal set", "bonus": { "armorPct": 10 } },
+    "military": { "need": 3, "label": "Military set", "bonus": { "magPct": 25 } },
+    "kevlar": { "need": 3, "label": "Kevlar set", "bonus": { "acidResistPct": 40 } }
+  },
+  "text": {
+    "damagePct": "% damage", "meleePct": "% melee damage", "knockbackPct": "% knockback", "speedPct": "% move speed", "reloadPct": "% reload speed",
+    "maxHp": " max HP", "armor": " armor", "armorPct": "% armor", "pickupPct": "% pickup range", "rangePct": "% range", "xpPct": "% XP", "luckPct": "% luck",
+    "magPct": "% magazine size", "acidResistPct": "% acid resistance"
+  }
+}

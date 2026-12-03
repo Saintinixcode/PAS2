@@ -1,0 +1,22 @@
+{
+  "chance": { "common": 0.12, "uncommon": 0.3, "rare": 0.55, "epic": 1.0 },
+  "twoAffixChance": { "rare": 0.25, "epic": 0.6 },
+  "affixes": [
+    { "id": "rusty", "name": "Rusty", "kind": "prefix", "for": ["melee"], "stats": { "damagePct": -10, "knockbackPct": 10 } },
+    { "id": "sharp", "name": "Sharp", "kind": "prefix", "for": ["melee"], "stats": { "damagePct": 12 } },
+    { "id": "serrated", "name": "Serrated", "kind": "prefix", "for": ["melee"], "stats": { "damagePct": 20, "speedPct": -3 } },
+    { "id": "heavy", "name": "Heavy", "kind": "prefix", "for": ["melee"], "stats": { "knockbackPct": 40, "damagePct": 8 } },
+    { "id": "worn", "name": "Worn", "kind": "prefix", "for": ["ranged", "armor"], "stats": { "damagePct": -8, "armor": -1 } },
+    { "id": "tuned", "name": "Tuned", "kind": "prefix", "for": ["ranged"], "stats": { "damagePct": 10, "reloadPct": 10 } },
+    { "id": "accurate", "name": "Accurate", "kind": "prefix", "for": ["ranged"], "stats": { "rangePct": 15 } },
+    { "id": "sturdy", "name": "Sturdy", "kind": "prefix", "for": ["armor"], "stats": { "armor": 2 } },
+    { "id": "reinforced", "name": "Reinforced", "kind": "prefix", "for": ["armor"], "stats": { "armor": 3, "speedPct": -2 } },
+    { "id": "light", "name": "Light", "kind": "prefix", "for": ["armor"], "stats": { "speedPct": 4 } },
+    { "id": "of_the_sprinter", "name": "of the Sprinter", "kind": "suffix", "for": ["armor", "melee", "ranged"], "stats": { "speedPct": 6 } },
+    { "id": "of_the_bull", "name": "of the Bull", "kind": "suffix", "for": ["armor", "melee"], "stats": { "maxHp": 15 } },
+    { "id": "of_the_owl", "name": "of the Owl", "kind": "suffix", "for": ["armor", "ranged"], "stats": { "rangePct": 10, "pickupPct": 15 } },
+    { "id": "of_the_scholar", "name": "of the Scholar", "kind": "suffix", "for": ["armor", "melee", "ranged"], "stats": { "xpPct": 8 } },
+    { "id": "of_the_magpie", "name": "of the Magpie", "kind": "suffix", "for": ["armor", "melee", "ranged"], "stats": { "luckPct": 10 } },
+    { "id": "of_the_slayer", "name": "of the Slayer", "kind": "suffix", "for": ["melee", "ranged"], "stats": { "damagePct": 8 } }
+  ]
+}

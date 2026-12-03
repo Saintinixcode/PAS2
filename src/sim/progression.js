@@ -1,7 +1,7 @@
 import { dist2, AMMO_CAP } from './constants.js';
 import { UPGRADES } from './upgrades.js';
 
-// Ground drops (ammo, scrap). Step 3 generalises these into item drops (zombie parts etc.).
+// Ground drops are item stacks {it, n, aff}: they drift to the player inside the pickup range and are collected on touch.
 export function updateDrops(game, dt) {
   const p = game.p, mg = game.s.magnet, list = game.drops;
   for (let i = list.length - 1; i >= 0; i--) {
@@ -12,14 +12,14 @@ export function updateDrops(game, dt) {
       d.x += ((p.x - d.x) / dd) * sp * dt; d.y += ((p.y - d.y) / dd) * sp * dt;
     }
     if (d2 < 14 * 14) {
-      if (d.kind === 0) p.ammo = Math.min(AMMO_CAP, p.ammo + d.n); else p.res.scrap += d.n;
+      game.pickup(d);
       list[i] = list[list.length - 1]; list.pop();
     } else if (d.life <= 0) { list[i] = list[list.length - 1]; list.pop(); }
   }
 }
 
 export function addXp(game, v) {
-  const p = game.p; p.xp += v;
+  const p = game.p; p.xp += v * game.s.xpMul;
   while (p.xp >= game.xpNeeded()) { p.xp -= game.xpNeeded(); p.level++; p.pending++; }
   if (p.pending > 0 && !game.choices) game.offerUpgrades();
 }

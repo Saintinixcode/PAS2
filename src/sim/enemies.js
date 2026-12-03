@@ -1,5 +1,5 @@
 import { TS, BREAKABLE } from '../tiles.js';
-import { dist2 } from './constants.js';
+import { dist2, TUNING } from './constants.js';
 import { FLAG_RANGED, FLAG_EXPLODES } from '../core/data.js';
 
 // Enemies are never spliced mid-frame. They are flagged `dead`, skipped by every system, and compacted
@@ -76,11 +76,7 @@ export function killEnemy(game, e) {
   const T = game.et, ti = e.ti, rng = game.rng;
   game.stats.kills++;
   game.addXp(e.xp);
-  if (rng() < T.dropChance[ti]) {
-    const scale = T.dropScale[ti];
-    if (rng() < 0.65) game.drops.push({ x: e.x, y: e.y, kind: 0, n: Math.round((3 + ((rng() * 4) | 0)) * scale), life: 120 });
-    else game.drops.push({ x: e.x, y: e.y, kind: 1, n: Math.round((1 + ((rng() * 3) | 0)) * scale), life: 120 });
-  }
+  game.dropLoot(game.enemyLoot[ti], e.x, e.y, game.world.tier(e.x / TS, e.y / TS), TUNING.dropLifetime);
   if (T.flags[ti] & FLAG_EXPLODES) burst(game, e);
 }
 

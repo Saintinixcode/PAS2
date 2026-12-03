@@ -1,0 +1,88 @@
+{
+  "rarityWeights": [
+    [50, 38, 10, 2, 0, 0],
+    [35, 40, 18, 6, 1, 0],
+    [20, 38, 24, 14, 4, 0],
+    [10, 30, 28, 22, 10, 0]
+  ],
+  "pools": {
+    "materials": { "groups": ["material"] },
+    "junk": { "groups": ["material"], "maxRarity": "common" },
+    "gear": { "groups": ["melee", "ranged", "armor", "accessory", "container"] },
+    "weapons": { "groups": ["melee", "ranged"] },
+    "armor": { "groups": ["armor"] },
+    "supplies": { "ids": ["bandage", "bandage", "food_ration", "water_bottle", "medkit", "survival_manual"] },
+    "ammo": { "groups": ["ammo"] },
+    "legendary": { "rarities": ["legendary"], "flat": true }
+  },
+  "tables": {
+    "walker": [
+      { "item": "rotten_flesh", "chance": 0.3, "n": [1, 2] },
+      { "item": "bone_shard", "chance": 0.1 },
+      { "item": "severed_hand", "chance": 0.08 },
+      { "item": "brain_matter", "chance": 0.04 },
+      { "item": "scrap_rounds", "chance": 0.1, "n": [2, 4] },
+      { "item": "scrap", "chance": 0.1, "n": [1, 2] },
+      { "item": "cloth", "chance": 0.05 },
+      { "pool": "junk", "chance": 0.04 },
+      { "pool": "gear", "chance": 0.01 }
+    ],
+    "runner": [
+      { "item": "fang", "chance": 0.26, "n": [1, 2] },
+      { "item": "rotten_flesh", "chance": 0.12 },
+      { "item": "tough_hide", "chance": 0.06 },
+      { "item": "scrap_rounds", "chance": 0.1, "n": [2, 4] },
+      { "item": "scrap", "chance": 0.08, "n": [1, 2] },
+      { "pool": "junk", "chance": 0.04 },
+      { "pool": "gear", "chance": 0.01 }
+    ],
+    "spitter": [
+      { "item": "spitter_gland", "chance": 0.24 },
+      { "item": "eyeball", "chance": 0.22 },
+      { "item": "rotten_flesh", "chance": 0.1 },
+      { "item": "scrap_rounds", "chance": 0.14, "n": [2, 5] },
+      { "item": "scrap", "chance": 0.1, "n": [1, 3] },
+      { "pool": "junk", "chance": 0.05 },
+      { "pool": "gear", "chance": 0.02 }
+    ],
+    "brute": [
+      { "item": "brute_heart", "chance": 0.35 },
+      { "item": "tough_hide", "chance": 0.6, "n": [1, 2] },
+      { "item": "severed_hand", "chance": 0.4 },
+      { "item": "bone_shard", "chance": 0.5, "n": [1, 3] },
+      { "item": "scrap_rounds", "chance": 0.45, "n": [3, 7] },
+      { "item": "scrap", "chance": 0.4, "n": [2, 5] },
+      { "pool": "supplies", "chance": 0.2 },
+      { "pool": "gear", "chance": 0.18 }
+    ],
+    "bloater": [
+      { "item": "gas_sac", "chance": 0.4 },
+      { "item": "rotten_flesh", "chance": 0.5, "n": [1, 3] },
+      { "item": "eyeball", "chance": 0.15 },
+      { "item": "scrap_rounds", "chance": 0.3, "n": [2, 5] },
+      { "item": "scrap", "chance": 0.3, "n": [1, 4] },
+      { "pool": "gear", "chance": 0.08 }
+    ],
+    "crate": [
+      { "item": "scrap", "chance": 1, "n": [3, 8] },
+      { "item": "wood", "chance": 0.4, "n": [2, 5] },
+      { "item": "scrap_rounds", "chance": 0.6, "n": [4, 10] },
+      { "pool": "supplies", "chance": 0.45 },
+      { "pool": "materials", "chance": 0.7 },
+      { "pool": "materials", "chance": 0.4 },
+      { "pool": "gear", "chance": 0.35 },
+      { "item": "lootbag", "chance": 0.1 },
+      { "item": "diamonds", "chance": 0.02 }
+    ],
+    "nest": [
+      { "item": "scrap_rounds", "chance": 1, "n": [8, 16] },
+      { "item": "scrap", "chance": 1, "n": [10, 20] },
+      { "item": "nest_core", "chance": 0.7 },
+      { "pool": "gear", "chance": 1 },
+      { "pool": "gear", "chance": 0.6 },
+      { "pool": "supplies", "chance": 0.8 },
+      { "pool": "materials", "chance": 1, "n": [2, 4] },
+      { "pool": "legendary", "chance": 0.05, "tierBonus": 0.04 }
+    ]
+  }
+}

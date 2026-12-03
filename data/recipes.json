@@ -1,0 +1,16 @@
+{
+  "recipes": [
+    { "id": "vigor_potion", "name": "Brew Vigor Potion", "out": "vigor_potion", "in": { "water_bottle": 1, "rotten_flesh": 3, "tough_hide": 1 } },
+    { "id": "vigor_potion_potent", "name": "Brew Potent Vigor Potion", "out": "vigor_potion_potent", "in": { "water_bottle": 1, "rotten_flesh": 4, "tough_hide": 2, "brute_heart": 1, "glue": 1 } },
+    { "id": "might_potion", "name": "Brew Might Potion", "out": "might_potion", "in": { "water_bottle": 1, "severed_hand": 2, "bone_shard": 2 } },
+    { "id": "might_potion_potent", "name": "Brew Potent Might Potion", "out": "might_potion_potent", "in": { "water_bottle": 1, "severed_hand": 3, "bone_shard": 3, "brute_heart": 1, "duct_tape": 1 } },
+    { "id": "fleet_potion", "name": "Brew Fleet Potion", "out": "fleet_potion", "in": { "water_bottle": 1, "fang": 3, "rubber_bands": 1 } },
+    { "id": "fleet_potion_potent", "name": "Brew Potent Fleet Potion", "out": "fleet_potion_potent", "in": { "water_bottle": 1, "fang": 4, "spitter_gland": 1, "rubber_bands": 2 } },
+    { "id": "focus_potion", "name": "Brew Focus Potion", "out": "focus_potion", "in": { "water_bottle": 1, "eyeball": 3, "glue": 1 } },
+    { "id": "focus_potion_potent", "name": "Brew Potent Focus Potion", "out": "focus_potion_potent", "in": { "water_bottle": 1, "eyeball": 4, "spitter_gland": 1, "super_glue": 1 } },
+    { "id": "wit_potion", "name": "Brew Wit Potion", "out": "wit_potion", "in": { "water_bottle": 1, "brain_matter": 2, "glue": 1 } },
+    { "id": "wit_potion_potent", "name": "Brew Potent Wit Potion", "out": "wit_potion_potent", "in": { "water_bottle": 1, "brain_matter": 3, "nest_core": 1, "super_glue": 1 } },
+    { "id": "bandage", "name": "Make Bandages", "out": "bandage", "n": 2, "in": { "cloth": 2, "glue": 1 } },
+    { "id": "scrap_rounds", "name": "Load Scrap Rounds", "out": "scrap_rounds", "n": 10, "in": { "bolts": 2, "gears": 1, "duct_tape": 1 } }
+  ]
+}

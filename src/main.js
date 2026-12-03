@@ -1,5 +1,6 @@
 import { Game, UPGRADES, DAY_LEN, NIGHT_START } from './game.js';
 import { loadData } from './core/data.js';
+import { renderDebug } from './debugui.js';
 import { newWorld } from './maps.js';
 import { Renderer } from './render.js';
 import { BUILDS, TS } from './tiles.js';
@@ -161,6 +162,15 @@ $('savenow').onclick = async () => { toast((await save()) ? 'Saved.' : 'Save fai
 $('export').onclick = async () => { await save(); exportSlot(slot); };
 $('quit').onclick = toMenu;
 
+// ---------- temporary backpack / debug panel (key I) ----------
+let bagOpen = false;
+function toggleBag(on) {
+  if (!game || game.dead || game.choices || userPaused) return;
+  bagOpen = on; game.paused = on; show('bagscreen', on); if (on) { game.input.fire = false; refreshBag(); }
+}
+function refreshBag() { renderDebug(game, $('bagbody'), refreshBag); }
+window.__pas = { give: (id, n = 1) => { game.give(id, n); if (bagOpen) refreshBag(); } };
+
 // ---------- input ----------
 const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 function readInput() {
@@ -171,7 +181,8 @@ function readInput() {
 }
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if (e.code === 'Escape') { if (game) setPause(!userPaused); return; }
+  if (e.code === 'Escape') { if (bagOpen) { toggleBag(false); return; } if (game) setPause(!userPaused); return; }
+  if (e.code === 'KeyI' && game && running && !e.repeat) { toggleBag(!bagOpen); return; }
   keys.add(e.code);
   if (!game || !running) return;
   if (e.code >= 'Digit1' && e.code <= 'Digit9') {

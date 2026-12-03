@@ -13,6 +13,8 @@ import * as progression from './sim/progression.js';
 import * as gather from './sim/gather.js';
 import * as build from './sim/build.js';
 import * as player from './sim/player.js';
+import * as loot from './sim/loot.js';
+import * as use from './sim/use.js';
 
 export { DAY_LEN, NIGHT_START } from './sim/constants.js';
 export { UPGRADES } from './sim/upgrades.js';
@@ -42,13 +44,16 @@ export class Game {
       x: (world.home.x + 0.5) * TS, y: (world.home.y + 2.5) * TS, hp: 100, xp: 0, level: 1,
       res: { wood: 0, stone: 0, scrap: 0 }, up: {}, fireCd: 0, facing: 0, pending: 0,
       ammo: 48, mag: 12, reload: 0, weapon: 0, clickCd: 0, flash: 0,
+      bag: [], pts: {}, buffs: [], cd: {}, perm: {}, lore: [], gear: [], // inventory-lite, attribute points, timed buffs, cooldowns, permanent boosts, read lore, equipped gear (Step 4)
     };
+    const T = getTables();
+    this.enemyLoot = T.enemies.names.map((n) => T.loot.tables[n]); this.crateLoot = T.loot.tables.crate; this.nestLoot = T.loot.tables.nest;
     if (saved) this.loadSaved(saved);
     world.preload(this.p.x, this.p.y);         // load the chunks around the player before the first frame
     this.wdef = null; const wi = this.p.weapon | 0; this.p.weapon = -1; this.setWeapon(wi);
-    if (this.wdef.kind === 'ranged') this.p.mag = Math.min(this.p.mag, this.wdef.mag);
     this.input.ax = this.p.x + 100; this.input.ay = this.p.y;
     this.recalc();
+    if (this.wdef.kind === 'ranged') this.p.mag = Math.min(this.p.mag, combat.magSize(this));
     if (!saved) this.p.hp = this.s.maxHp;
   }
 
@@ -61,7 +66,7 @@ export class Game {
 
   toSave(name) {
     const p = this.p;
-    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, ammo: p.ammo, mag: p.mag, weapon: p.weapon }, this.time, this.stats, name);
+    return buildSave(this.world, { x: p.x, y: p.y, hp: p.hp, xp: p.xp, level: p.level, res: p.res, up: p.up, pending: p.pending, build: this.build, ammo: p.ammo, mag: p.mag, weapon: p.weapon, bag: p.bag, pts: p.pts, buffs: p.buffs, cd: p.cd, perm: p.perm, lore: p.lore, gear: p.gear }, this.time, this.stats, name);
   }
 
   loadSaved(d) {
@@ -121,6 +126,7 @@ export class Game {
     this.updateBlades(dt);
     this.updateBullets(dt);
     this.updateDrops(dt);
+    this.tickUse(dt);
     this.updateHarvest(dt);
     this.updateFx(dt);
     this.reap();   // compact dead enemies once per frame (keeps grid indices valid all frame)
@@ -168,6 +174,12 @@ export class Game {
   placeBuild(...a) { return build.placeBuild(this, ...a); }
   removeBuild(...a) { return build.removeBuild(this, ...a); }
   recalc(...a) { return player.recalc(this, ...a); }
+  dropLoot(...a) { return loot.dropLoot(this, ...a); }
+  pickup(...a) { return use.pickup(this, ...a); }
+  useItem(...a) { return use.useItem(this, ...a); }
+  craft(...a) { return use.craft(this, ...a); }
+  tickUse(...a) { return use.tickUse(this, ...a); }
+  give(id, n = 1, aff) { return use.bagAdd(this, getTables().items.index[id], n, aff); }
   setWeapon(...a) { return player.setWeapon(this, ...a); }
   hurtPlayer(...a) { return player.hurtPlayer(this, ...a); }
   convertScrap(...a) { return player.convertScrap(this, ...a); }

@@ -1,7 +1,9 @@
 import { T, TS, COLORS, MINI, BUILDS, BREAKABLE } from './tiles.js';
 import { NIGHT_START } from './game.js';
 import { CS } from './gen.js';
+import { getTables } from './core/data.js';
 
+export const RARITY = ['#8a8f9c', '#e8e6ef', '#5ad07a', '#5aa8ff', '#b06cff', '#ff9a2e']; // scrap .. legendary
 const CPX = CS * TS; // chunk size in pixels (baked canvas size)
 
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return (h ^ (h >> 16)) >>> 0; };
@@ -100,12 +102,17 @@ export class Renderer {
       ctx.fillStyle = '#ff5a6a'; ctx.beginPath(); ctx.arc(px, py, 5, 0, 7); ctx.fill();
       this.bar(px - 20, py - 32, 40, n.hp / n.maxHp, '#ff5a6a');
     }
-    // ground drops: ammo box (yellow) and scrap (grey gear)
+    // ground drops: a rarity-coloured disc with the item's glyph; rare things also get a soft beam
+    const I = getTables().items;
+    ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const d of game.drops) {
-      if (d.x < cx - 20 || d.x > cx + c.width + 20 || d.y < cy - 20 || d.y > cy + c.height + 20) continue;
+      if (d.x < cx - 20 || d.x > cx + c.width + 20 || d.y < cy - 40 || d.y > cy + c.height + 20) continue;
       if (d.life < 5 && ((d.life * 6) | 0) % 2) continue; // blink before vanishing
-      if (d.kind === 0) { ctx.fillStyle = '#6b5a2a'; ctx.fillRect(d.x - 6, d.y - 4, 12, 8); ctx.fillStyle = '#ffd24a'; ctx.fillRect(d.x - 4, d.y - 2, 8, 2); ctx.fillRect(d.x - 4, d.y + 1, 8, 2); }
-      else { ctx.fillStyle = '#9aa0ae'; ctx.beginPath(); ctx.arc(d.x, d.y, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#4a4d58'; ctx.beginPath(); ctx.arc(d.x, d.y, 2, 0, 7); ctx.fill(); }
+      const r = I.rarity[d.it], col = RARITY[r];
+      if (r >= 3) { ctx.fillStyle = col; ctx.globalAlpha = 0.25 + Math.sin(this.t * 4 + d.x) * 0.1; ctx.fillRect(d.x - 2, d.y - 30, 4, 30); ctx.globalAlpha = 1; }
+      ctx.fillStyle = 'rgba(8,9,13,.85)'; ctx.beginPath(); ctx.arc(d.x, d.y, 9, 0, 7); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(d.x, d.y, 9, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(I.glyph[d.it], d.x, d.y + 1);
     }
     // enemies
     for (const e of game.enemies) {

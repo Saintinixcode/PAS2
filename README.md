@@ -55,3 +55,8 @@ what you built, destroyed nests, looted crates, your level/upgrades/resources, t
 ## Deploy (Vercel)
 Static site, no build step. `vercel.json` enables clean URLs; `.vercelignore` keeps tests and docs out of the deploy.
 Dashboard: import the repo, framework preset "Other", no build command. CLI: run `vercel` in this folder.
+
+## Step 3: items, loot, stats (logic)
+- `data/items.json` (131 items), `loot.json`, `stats.json`, `affixes.json`, `recipes.json`, all validated at load.
+- Enemies, crates and nests drop item stacks by loot table (rarity weighted by danger zone). Parts brew potions; potions give permanent STR/AGI/END/PER/WIT points (cap 15).
+- Press **I** for the temporary backpack/crafting/stats panel. Console: `__pas.give('vigor_potion', 3)`.

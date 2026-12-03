@@ -2,10 +2,12 @@ import { TS } from '../tiles.js';
 import { dist2, AMMO_CAP } from './constants.js';
 import { UPGRADES } from './upgrades.js';
 import { getData, getTables } from '../core/data.js';
+import { applyStats } from './stats.js';
 
 export function recalc(game) {
   const s = { rate: 0.55, damage: 10, count: 1, pierce: 0, range: 300, speed: 150, maxHp: 100, regen: 0, magnet: 70, harvest: 1, blades: 0 };
   for (const u of UPGRADES) for (let i = 0; i < (game.p.up[u.id] || 0); i++) u.apply(s);
+  applyStats(game.p, s); // attributes, gear, sets, buffs
   game.s = s;
   game.p.hp = Math.min(game.p.hp, s.maxHp);
 }
@@ -20,8 +22,8 @@ export function setWeapon(game, i) {
   return true;
 }
 
-export function hurtPlayer(game, dmg) {
-  game.p.hp -= dmg;
+export function hurtPlayer(game, dmg, acid = false) {
+  game.p.hp -= Math.max(1, dmg * game.s.dmgTaken * (acid ? game.s.acidMul : 1));
   game.events.push({ type: 'hurt' });
 }
 

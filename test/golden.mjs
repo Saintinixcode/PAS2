@@ -12,7 +12,7 @@ await loadData();
 // Updated in Step 1 (91c20ff3 -> 5ff15ed3 -> 6beaf091 after playtest tweaks: bat 24->17 dmg, 5 scrap = 5 ammo)
 // and in Step 2 (-> 2c656f20: 512x512 chunk world, new nest layout, danger tiers) on purpose: mouse-aimed finite-ammo combat, cap 220 -> 60,
 // new spawn tuning, spitter/bloater types, XP on kill, ground drops. Any other change here is a regression.
-export const EXPECTED = '2c656f20';
+export const EXPECTED = 'bd1e5f02';
 
 export function runGolden() {
   const g = new Game(newWorld('fort-hollow'));
@@ -48,7 +48,7 @@ export function runGolden() {
     p: [r(g.p.x), r(g.p.y), r(g.p.hp), g.p.xp, g.p.level, g.p.res, g.p.up],
     time: [g.time.day, r(g.time.clock)], stats: g.stats, deaths,
     enemies: g.enemies.map((e) => [e.type, r(e.x), r(e.y), r(e.hp)]),
-    bullets: g.bullets.length, drops: g.drops.map((d) => [d.kind, d.n, r(d.x), r(d.y)]), ammo: [g.p.ammo, g.p.mag, g.p.weapon], nAmbient: g.nAmbient,
+    bullets: g.bullets.length, drops: g.drops.map((d) => [d.it, d.n, r(d.x), r(d.y)]), bag: g.p.bag.map((s) => [s.it, s.n]), pts: g.p.pts, ammo: [g.p.ammo, g.p.mag, g.p.weapon], nAmbient: g.nAmbient,
     nests: g.world.nests.map((n) => [n.key, n.alive, r(n.hp)]), dead: [...g.world.deadNests], loadedChunks: g.world.loaded.length,
     crates: [...g.world.looted],
     tiles: [...g.world.mod.entries()].map(([k, t]) => [k, t.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 0)]),

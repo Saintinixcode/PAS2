@@ -2,7 +2,7 @@
 
 Status key: [ ] todo · [~] in progress · [x] done. Update this file at the end of every step.
 
-**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-2 are done; next up is Step 3.
+**Naming:** the project is **pas2-v3** (GitHub `Saintinixcode/PAS2`, Vercel project `pas2-v3`) until every milestone below is done. Steps 0-3 are done; next up is Step 4.
 
 ## Goals (from the brief)
 1. Much bigger map, **chunk-based**, only the area around the player is loaded or simulated.
@@ -89,13 +89,14 @@ Each step: small scope, ends with `npm test` green, an updated zip (or a commit 
 - Danger tiers by distance from home add +15% zombie HP per tier (`TUNING.tierHp`). Zone names: Outskirts, The Wilds, Deep Wilds, Dead Reach.
 - Golden hash is now `2c656f20` (new world, new nest layout). Not done / deferred: Web Worker generation (not needed), per-chunk entity sleep (zombies far from the player are not simulated anyway), grave chunks (Step 7).
 
-### Step 3: Items, drops, parts, stats (logic only)  [ ]
+### Step 3: Items, drops, parts, stats (logic only)  [x]
 - **Legacy catalogue import:** port the PAS1 ladder, names and legendaries into `items.json` per `docs/LEGACY_CATALOGUE.md` (sizes, rarity, rescaled stats, legendary uniques/procs, Tier 5 Kevlar set, ammo types, containers, parts and potions). Ratios from PAS1 are kept, raw numbers are rescaled.
 - `items.json` schema: id, name, size (w,h), stack, rarity, tags, slot, stats, description.
 - Zombie parts replace gems: per-enemy loot tables, rarity, crate and nest tables, pickups on the ground with auto-pickup.
 - Stats model (D4): STR, AGI, END, PER, WIT, derived from base + potions + gear. Potions recipes consume parts; `stats.js` applies them.
 - Tests: loot table distributions, stat derivation, potion consumption.
 - Temporary debug list UI only (no grid yet).
+- **Done notes:** 131 items; press I for the temporary backpack/recipes/stats panel; `window.__pas.give('id', n)` in the console adds items. Not yet done, carried forward: legendary passive procs (ids exist, effects don't), `weapons.json` still drives the live weapons (fold into items in Step 4), the bag is a flat stack list until the grid, and scrap_rounds still maps to the ammo counter.
 
 ### Step 4: Inventory grid model (logic only)  [ ]
 - `inventory.js`: grids with items of w x h, rotation, place/move/stack/split, find-first-fit, containers within containers (backpack, vest).

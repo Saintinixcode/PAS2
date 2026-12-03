@@ -21,16 +21,18 @@ export function angleDiff(a, b) {
 }
 
 // ---------- weapons ----------
+export const magSize = (game) => Math.round(game.wdef.mag * game.s.magMul);
+
 export function reload(game) {
   const p = game.p, w = game.wdef;
-  if (w.kind !== 'ranged' || p.reload > 0 || p.mag >= w.mag || p.ammo <= 0) return false;
-  p.reload = w.reload;
+  if (w.kind !== 'ranged' || p.reload > 0 || p.mag >= magSize(game) || p.ammo <= 0) return false;
+  p.reload = w.reload / game.s.reloadMul;
   return true;
 }
 
 function finishReload(game) {
   const p = game.p, w = game.wdef;
-  const take = Math.min(w.mag - p.mag, p.ammo);
+  const take = Math.min(magSize(game) - p.mag, p.ammo);
   p.mag += take; p.ammo -= take;
 }
 
@@ -62,7 +64,7 @@ export function updateWeapon(game, dt) {
 function swing(game, w, ratio) {
   const p = game.p, s = game.s, E = game.enemies, half = w.arc / 2;
   p.fireCd = w.rate * ratio; p.swing = 0.16; p.swingDir = -(p.swingDir || 1); // alternate sweep direction
-  const dmg = w.damage * (s.damage / 10);
+  const dmg = w.damage * (s.damage / 10) * s.meleeMul;
   for (let i = 0; i < E.length; i++) {
     const e = E[i];
     if (e.dead) continue;
@@ -71,7 +73,7 @@ function swing(game, w, ratio) {
     if (d2 > reach * reach) continue;
     if (Math.abs(angleDiff(Math.atan2(dy, dx), p.facing)) > half) continue;
     const d = Math.sqrt(d2) || 1;
-    e.kx += (dx / d) * w.knockback; e.ky += (dy / d) * w.knockback;
+    e.kx += (dx / d) * w.knockback * s.knockMul; e.ky += (dy / d) * w.knockback * s.knockMul;
     hurt(game, e, dmg);
   }
   for (const n of game.world.nests) { // melee is the efficient way to take down a nest
@@ -123,7 +125,7 @@ export function updateBullets(game, dt) {
     let dead = b.life <= 0;
     if (!dead && BLOCKS_SHOT[w.get(Math.floor(b.x / TS), Math.floor(b.y / TS))]) dead = true;
     if (!dead && b.hostile) {
-      if (dist2(p.x, p.y, b.x, b.y) < 13 * 13) { game.hurtPlayer(b.dmg); dead = true; }
+      if (dist2(p.x, p.y, b.x, b.y) < 13 * 13) { game.hurtPlayer(b.dmg, true); dead = true; }
     } else if (!dead) {
       const nb = grid.query(b.x, b.y);
       outer:
@@ -160,8 +162,7 @@ export function destroyNest(game, n) {
   if (!n.alive) return;
   game.world.killNest(n); game.stats.nests++;
   const nx = (n.x + 0.5) * TS, ny = (n.y + 0.5) * TS;
-  for (let k = 0; k < 4; k++) game.drops.push({ x: nx + (game.rng() - 0.5) * 70, y: ny + (game.rng() - 0.5) * 70, kind: 0, n: 8, life: 180 });
-  for (let k = 0; k < 6; k++) game.drops.push({ x: nx + (game.rng() - 0.5) * 70, y: ny + (game.rng() - 0.5) * 70, kind: 1, n: 3 + (game.time.day >> 1), life: 180 });
+  game.dropLoot(game.nestLoot, nx, ny, game.world.tier(n.x, n.y), 180, 45);
   game.addXp(30 + game.time.day * 2);
   const left = game.world.nestsLeft();
   game.say(left ? `Nest destroyed! Loot dropped. ${left} remain.` : 'The last nest is destroyed. This land is yours.', 'good');

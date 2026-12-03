@@ -33,9 +33,9 @@ export function updateHarvest(game, dt) {
   const r = game.p.res;
   if (h.kind === 'crate') {
     game.world.loot(h.c);
-    const n = 3 + ((game.rng() * 6) | 0); r.scrap += n;
-    let extra = ''; if (game.rng() < 0.4) { const m = 2 + ((game.rng() * 4) | 0); r.wood += m; extra = `, ${m} wood`; }
-    game.say(`Crate looted: ${n} scrap${extra}.`, 'good');
+    const cx = (h.c.x + 0.5) * TS, cy = (h.c.y + 0.5) * TS;
+    const n = game.dropLoot(game.crateLoot, cx, cy, game.world.tier(h.c.x, h.c.y), 120, 18);
+    game.say(n ? 'Crate looted.' : 'The crate is empty.', 'good');
   } else if (h.t === T.TREE) {
     game.world.set(h.x, h.y, T.STUMP); r.wood += 2 + ((game.rng() * 2) | 0);
   } else {
