@@ -87,10 +87,18 @@ export async function exportBundle(slot, a = adapter) {
   for (const [idx, t] of l.chunks) chunks[idx] = rle(t);
   return { v: 2, save: l.data, chunks };
 }
+// Imported files are untrusted and some of their values are drawn as HTML.
+// The world name is left alone: it is escaped where it is shown.
+function assertNoMarkup(v, path = '') {
+  if (path === '.save.meta.name') return;
+  if (typeof v === 'string' && /[<>"]/.test(v)) throw new Error('Not a PA Survivors save');
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { assertNoMarkup(k); assertNoMarkup(x, `${path}.${k}`); }
+}
 export async function importBundle(b, a = adapter) {
   let bundle = b;
   if (b && b.v === 1 && b.world && b.player) bundle = v1ToBundle(b);
   if (!bundle || bundle.v !== 2 || !bundle.save) throw new Error('Not a PA Survivors save');
+  assertNoMarkup(bundle);
   const slots = await slotMetas(a), free = slots.findIndex((m) => !m);
   if (free < 0) throw new Error('All slots are full. Delete one first.');
   for (const [idx, r] of Object.entries(bundle.chunks || {})) await a.put('chunks', `${free}:${idx}`, unrle(r, 256));
