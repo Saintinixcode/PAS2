@@ -72,3 +72,5 @@ Pack tiers: Satchel 5x4, Backpack 8x6, Hiker's Pack 10x7, Expedition Pack 12x8 (
 
 ## The ground ("vicinity") and loose bags
 The inventory shows an **On the ground** section for everything within reach: click or double-click to take, shift-click, drag into a grid cell or onto a doll slot, or "Take all". Drag something onto that section to drop it. Dropped items are never auto-picked-up until you step away. Right-click a Lootbag/Crate item and choose **Open** to use it as a container; containers can be dropped with their contents and picked up whole. Note: ground items are not saved with the game.
+
+Security comes first: see the security rules in `CLAUDE.md`.

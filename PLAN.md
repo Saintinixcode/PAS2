@@ -138,3 +138,5 @@ Each step: small scope, ends with `npm test` green, an updated zip (or a commit 
 - **Legacy item data:** received 6 PAS1 data files (accessories, armor, weapons, consumables, legendary, materials) and summarised them in `docs/LEGACY_CATALOGUE.md`. Still unseen (optional): `itemIds.ts`, recipes, loot tables, enemy drop data. Send them if you want more callbacks; the plan does not depend on them.
 - Trader/shop? Melee durability? See `docs/LEGACY_CATALOGUE.md` §8.
 - Does the codex site match what you meant by "item lists, all kinds of information"?
+
+Security comes first: see the security rules in `CLAUDE.md`.
